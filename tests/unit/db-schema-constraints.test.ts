@@ -66,3 +66,49 @@ describe('Production RLS Migration (20261124_enable_rls_policies.sql)', () => {
     expect(sql).toContain("NULLIF(auth.jwt() ->> 'workspace_id', '')");
   });
 });
+
+describe('Feature 04 Option X Migration (20261211_deal_ledger_option_x.sql)', () => {
+  const dealMigrationPath = path.resolve(process.cwd(), 'supabase/migrations/20261211_deal_ledger_option_x.sql');
+  const dealSql = fs.readFileSync(dealMigrationPath, 'utf8');
+
+  it('adds workspace UPI/legal address and Option X quote columns', () => {
+    for (const col of [
+      'upi_vpa',
+      'legal_address',
+      'portal_token',
+      'pricing_tiers',
+      'selected_tier',
+      'downsell_parent_quote_id',
+      'client_phone',
+      'company_name',
+    ]) {
+      expect(dealSql).toContain(col);
+    }
+  });
+
+  it('creates atomic fiscal-year invoice sequence RPC and partial active quote unique index', () => {
+    expect(dealSql).toContain('CREATE TABLE IF NOT EXISTS invoice_sequences');
+    expect(dealSql).toContain('CREATE OR REPLACE FUNCTION next_invoice_number');
+    expect(dealSql).toContain('idx_invoices_unique_active_quote');
+    expect(dealSql).toContain('is_lut_export');
+    expect(dealSql).toContain('payment_intent_uri');
+  });
+
+  it('supports manual_import and downsell outcomes without thread_id NOT NULL crashes', () => {
+    expect(dealSql).toContain('ALTER COLUMN thread_id DROP NOT NULL');
+    expect(dealSql).toContain('sub_reason');
+    expect(dealSql).toContain('downsell_triggered');
+    expect(dealSql).toContain('idx_outcomes_quote_type');
+  });
+
+  it('reconciles threads stage compatibility and matched_keywords plus weights channels', () => {
+    expect(dealSql).toContain('matched_keywords');
+    expect(dealSql).toContain('weights_channel_check');
+    expect(dealSql).toContain("UPDATE threads SET stage = 'approved'");
+  });
+
+  it('enforces tenant RLS using NULLIF across deal tables', () => {
+    expect(dealSql).toContain("'invoice_sequences'");
+    expect(dealSql).toContain("NULLIF(auth.jwt() ->> ''workspace_id'', '''')");
+  });
+});
