@@ -82,7 +82,9 @@ export async function executeSetupTransaction(
     { workspace_id: workspaceId, channel: 'bluesky', weight: 0.90 },
     { workspace_id: workspaceId, channel: 'other', weight: 1.00 },
   ];
-  await supabase.from('weights').upsert(defaultSourceWeights, { onConflict: 'workspace_id,channel' });
+  await supabase
+    .from('weights')
+    .upsert(defaultSourceWeights, { onConflict: 'workspace_id,channel', ignoreDuplicates: true });
 
   if (data.buyingSignals.length > 0) {
     const keywordWeights = data.buyingSignals.map(kw => ({
@@ -90,7 +92,9 @@ export async function executeSetupTransaction(
       keyword: kw,
       weight: 1.00,
     }));
-    await supabase.from('keyword_weights').upsert(keywordWeights, { onConflict: 'workspace_id,keyword' });
+    await supabase
+      .from('keyword_weights')
+      .upsert(keywordWeights, { onConflict: 'workspace_id,keyword', ignoreDuplicates: true });
   }
 
   const starterSignals = [

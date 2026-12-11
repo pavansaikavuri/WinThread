@@ -112,3 +112,22 @@ describe('Feature 04 Option X Migration (20261211_deal_ledger_option_x.sql)', ()
     expect(dealSql).toContain("NULLIF(auth.jwt() ->> ''workspace_id'', '''')");
   });
 });
+
+describe('Feature 05 Attribution Migration (20261211_attribution_engine.sql)', () => {
+  const attrMigrationPath = path.resolve(process.cwd(), 'supabase/migrations/20261211_attribution_engine.sql');
+  const attrSql = fs.readFileSync(attrMigrationPath, 'utf8');
+
+  it('adds Bayesian counters and pin lock columns to keyword_weights and weights', () => {
+    for (const col of ['positive_evidence', 'fit_failure_count', 'execution_fail_count', 'pinned', 'last_event_at']) {
+      expect(attrSql).toContain(col);
+    }
+  });
+
+  it('creates composite-key webhook_receipts with read-only tenant RLS and atomic RPC', () => {
+    expect(attrSql).toContain('PRIMARY KEY (workspace_id, idempotency_key)');
+    expect(attrSql).toContain('webhook_receipts_read_only');
+    expect(attrSql).toContain('FOR SELECT');
+    expect(attrSql).toContain('CREATE OR REPLACE FUNCTION apply_bayesian_weight_delta');
+    expect(attrSql).toContain('weight_change_log_outcome_type_check');
+  });
+});
