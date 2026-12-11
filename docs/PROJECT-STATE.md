@@ -28,7 +28,7 @@ Founders of small B2B agencies (2 to 15 people): AI automation and marketing age
 - D2. Contact data = public extraction + user's own API key (BYOK). Platform pays no enrichment cost.
 - D3. First niche = AI automation and B2B marketing agencies.
 - D4. Voice agents (Outpero-style) = NOT in Phase 1. Keep voice-ready columns: phone_e164, consent_status, call_script_vars.
-- D5. Cut from MVP: /attribution dashboard, Watchlist, public SEO tools, project Kanban, payroll, vault, APK.
+- D5 (Amended 2026-12-11). Cut from MVP: Watchlist, public SEO tools, project Kanban, payroll, vault, APK. (`/attribution` Learning Loop dashboard shipped in V1 under V5-as-V1 Feature 05).
 - D6. Loss reasons split in two: Lead Fit Failure (lowers discovery weight) and Execution Failure (does NOT lower weight; flags quote/outreach/script).
 - D7. Build Mode A first (built-in deal + quote + GST invoice). Mode B (external CRM connector) is deferred until a paying user asks.
 - D8. Docs: use only PROJECT-BRIEF, MVP, PRD, ARCHITECTURE (with ADRs), DATABASE, PROJECT-STATE. Skip the other governance files until there are paying users.
