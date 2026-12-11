@@ -22,13 +22,13 @@ const INITIAL_APPROVED_THREADS: OutreachThread[] = [
     match_score: 94,
     match_reason: 'Prospect has acute pain with dropped after-hours leads and asks for immediate agency automation assistance.',
     stage: 'approved',
-    approved_at: new Date().toISOString(),
+    approved_at: '2026-12-01T10:00:00.000Z',
     contacted_at: null,
     contact_method: null,
     author_email: 'growth@modernscale.io',
     author_phone: '+15552345678',
     author_company: 'ModernScale SaaS',
-    created_at: new Date().toISOString(),
+    created_at: '2026-12-01T10:00:00.000Z',
   },
   {
     id: 'th-2',
@@ -43,13 +43,13 @@ const INITIAL_APPROVED_THREADS: OutreachThread[] = [
     match_score: 91,
     match_reason: 'Founder actively seeking agency partnership for predictable outbound pipeline.',
     stage: 'approved',
-    approved_at: new Date().toISOString(),
+    approved_at: '2026-12-01T10:00:00.000Z',
     contacted_at: null,
     contact_method: null,
     author_email: 'sam@nexustech.co',
     author_phone: '+15559876543',
     author_company: 'NexusTech',
-    created_at: new Date().toISOString(),
+    created_at: '2026-12-01T10:00:00.000Z',
   },
   {
     id: 'th-3',
@@ -64,13 +64,13 @@ const INITIAL_APPROVED_THREADS: OutreachThread[] = [
     match_score: 86,
     match_reason: 'Explicit buying signal for custom AI chatbots.',
     stage: 'approved',
-    approved_at: new Date().toISOString(),
+    approved_at: '2026-12-01T10:00:00.000Z',
     contacted_at: null,
     contact_method: null,
     author_email: 'alex@onboardflow.dev',
     author_phone: '+15553456789',
     author_company: 'OnboardFlow',
-    created_at: new Date().toISOString(),
+    created_at: '2026-12-01T10:00:00.000Z',
   },
 ];
 
@@ -105,8 +105,8 @@ export default function OutreachPage() {
   });
 
   return (
-    <div className="min-h-screen bg-neutral-950 text-neutral-100 p-6 md:p-10 font-sans">
-      <div className="max-w-5xl mx-auto space-y-6">
+    <div className="min-h-[calc(100vh-3.5rem)] bg-neutral-950 text-neutral-100 py-8 px-4 sm:px-6 font-sans">
+      <div className="max-w-6xl mx-auto space-y-6">
         {/* Navigation & Header */}
         <div className="flex justify-between items-center">
           <Link href="/threads" className="flex items-center gap-1.5 text-xs text-neutral-400 hover:text-white transition-colors">

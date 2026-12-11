@@ -37,25 +37,25 @@ export function TagInput({ label, tags, onChange, minRequired = 0, placeholder =
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between">
-        <label className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{label}</label>
+        <label className="text-sm font-medium text-neutral-200">{label}</label>
         {minRequired > 0 && (
-          <span className={`text-xs ${tags.length >= minRequired ? 'text-emerald-600' : 'text-amber-600 font-semibold'}`}>
+          <span className={`text-xs ${tags.length >= minRequired ? 'text-emerald-400' : 'text-amber-400 font-semibold'}`}>
             {tags.length}/{minRequired} required
           </span>
         )}
       </div>
-      {description && <p className="text-xs text-zinc-500">{description}</p>}
-      <div className="flex flex-wrap gap-1.5 p-2 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-md min-h-[44px]">
+      {description && <p className="text-xs text-neutral-400">{description}</p>}
+      <div className="flex flex-wrap gap-1.5 p-2 bg-neutral-950 border border-neutral-800 rounded-md min-h-[44px]">
         {tags.map((tag, index) => (
           <span
             key={tag}
-            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-full bg-zinc-200 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200"
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-full bg-neutral-800 text-neutral-200"
           >
             {tag}
             <button
               type="button"
               onClick={() => removeTag(index)}
-              className="text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-100"
+              className="text-neutral-400 hover:text-white"
               aria-label={`Remove ${tag}`}
             >
               <X className="w-3 h-3" />
@@ -69,13 +69,13 @@ export function TagInput({ label, tags, onChange, minRequired = 0, placeholder =
             onChange={(e) => setInputVal(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={placeholder}
-            className="text-xs bg-transparent border-none outline-none focus:ring-0 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 w-28"
+            className="text-xs bg-transparent border-none outline-none focus:ring-0 text-neutral-100 placeholder-neutral-500 w-28"
             aria-label="Add new tag"
           />
           <button
             type="button"
             onClick={addTag}
-            className="p-1 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300"
+            className="p-1 text-neutral-400 hover:text-neutral-200"
             aria-label="Add tag"
           >
             <Plus className="w-3.5 h-3.5" />

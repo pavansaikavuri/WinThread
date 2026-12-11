@@ -133,8 +133,8 @@ export default function DealsPage() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-neutral-950 text-neutral-100 p-6 md:p-10 font-sans">
-      <div className="max-w-7xl mx-auto space-y-6">
+    <div className="min-h-[calc(100vh-3.5rem)] bg-neutral-950 text-neutral-100 py-8 px-4 sm:px-6 font-sans">
+      <div className="max-w-6xl mx-auto space-y-6">
         <div className="flex flex-wrap justify-between items-center gap-3">
           <Link
             href="/outreach"
@@ -143,9 +143,17 @@ export default function DealsPage() {
             <ArrowLeft className="w-4 h-4" />
             Back to Outreach Queue
           </Link>
-          <span className="text-xs px-2.5 py-1 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-800">
-            Feature 04: Deal &amp; GST Billing Ledger (Option X)
-          </span>
+          <div className="flex items-center gap-3">
+            <Link
+              href="/attribution"
+              className="text-xs px-3 py-1 rounded-lg bg-neutral-900 border border-neutral-800 text-neutral-200 hover:border-emerald-700 transition-colors"
+            >
+              Open Learning Loop →
+            </Link>
+            <span className="text-xs px-2.5 py-1 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-800">
+              Feature 04: Deal &amp; GST Billing Ledger (Option X)
+            </span>
+          </div>
         </div>
 
         <div>

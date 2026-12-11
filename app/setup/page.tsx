@@ -27,8 +27,10 @@ export default function SetupPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-zinc-50 dark:bg-zinc-900">
-      <SetupWizardForm onSubmit={handleSetupSubmit} isSubmitting={isSubmitting} />
+    <div className="min-h-[calc(100vh-3.5rem)] bg-neutral-950 text-neutral-100 py-8 px-4 sm:px-6">
+      <div className="max-w-6xl mx-auto flex flex-col items-center space-y-6">
+        <SetupWizardForm onSubmit={handleSetupSubmit} isSubmitting={isSubmitting} />
+      </div>
     </div>
   );
 }

@@ -107,21 +107,21 @@ export function ThreadCard({ thread, onApprove, onDismiss, onGenerateQuote, weig
               <button
                 type="button"
                 onClick={() => onDismiss(thread.id, 'wrong_person')}
-                className="text-[11px] px-2 py-1 rounded bg-rose-50 text-rose-700 hover:bg-rose-100"
+                className="text-[11px] px-2 py-1 rounded bg-rose-950/70 text-rose-300 border border-rose-800/70 hover:bg-rose-900"
               >
                 Wrong Fit
               </button>
               <button
                 type="button"
                 onClick={() => onDismiss(thread.id, 'outdated')}
-                className="text-[11px] px-2 py-1 rounded bg-zinc-100 text-zinc-700 hover:bg-zinc-200"
+                className="text-[11px] px-2 py-1 rounded bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
               >
                 Outdated
               </button>
               <button
                 type="button"
                 onClick={() => setShowDismiss(false)}
-                className="text-[11px] px-1 text-zinc-400"
+                className="text-[11px] px-1 text-neutral-500 hover:text-neutral-300"
               >
                 Cancel
               </button>
@@ -130,7 +130,7 @@ export function ThreadCard({ thread, onApprove, onDismiss, onGenerateQuote, weig
             <button
               type="button"
               onClick={() => setShowDismiss(true)}
-              className="text-xs px-2.5 py-1.5 text-zinc-500 hover:text-rose-600 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-900"
+              className="text-xs px-2.5 py-1.5 text-neutral-400 hover:text-rose-400 rounded-lg hover:bg-neutral-800"
             >
               Not a Fit
             </button>
@@ -139,7 +139,7 @@ export function ThreadCard({ thread, onApprove, onDismiss, onGenerateQuote, weig
           <button
             type="button"
             onClick={() => onGenerateQuote(thread)}
-            className="inline-flex items-center gap-1 text-xs px-3 py-1.5 border border-zinc-200 dark:border-zinc-800 rounded-lg font-medium hover:bg-zinc-50 dark:hover:bg-zinc-900"
+            className="inline-flex items-center gap-1 text-xs px-3 py-1.5 border border-neutral-700 text-neutral-200 rounded-lg font-medium hover:bg-neutral-800"
           >
             <FileText className="w-3.5 h-3.5" /> Generate Quote
           </button>
@@ -147,7 +147,7 @@ export function ThreadCard({ thread, onApprove, onDismiss, onGenerateQuote, weig
           <button
             type="button"
             onClick={handleCopy}
-            className="inline-flex items-center gap-1 text-xs px-3 py-1.5 bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:hover:bg-zinc-200 dark:text-zinc-900 rounded-lg font-medium"
+            className="inline-flex items-center gap-1 text-xs px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-medium"
           >
             {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
             {copied ? 'Copied!' : 'Copy Reply'}

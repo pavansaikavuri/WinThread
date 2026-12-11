@@ -1,10 +1,20 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { ArrowRight } from 'lucide-react';
 import { FeedToolbar } from '@/components/threads/FeedToolbar';
 import { ThreadCard, ThreadItem } from '@/components/threads/ThreadCard';
 import { QuoteDrawer } from '@/components/threads/QuoteDrawer';
 import { approveThread, dismissThread, scanLiveSignals } from '@/lib/actions/threads';
+import { classifyWeightBadge } from '@/lib/attribution/bayesian-tuner';
+
+const INITIAL_SIGNAL_WEIGHTS: Record<string, number> = {
+  chatbot: 1.48,
+  'after-hours': 1.34,
+  outbound: 1.24,
+  'generic sdr': 0.72,
+};
 
 export default function ThreadsPage() {
   const [channel, setChannel] = useState('all');
@@ -13,7 +23,6 @@ export default function ThreadsPage() {
   const [isScanning, setIsScanning] = useState(false);
   const [selectedQuoteThread, setSelectedQuoteThread] = useState<ThreadItem | null>(null);
 
-  // Initial starter leads (from Task 4 seeding)
   const [threads, setThreads] = useState<ThreadItem[]>([
     {
       id: 't-1',
@@ -25,6 +34,7 @@ export default function ThreadsPage() {
       match_score: 94,
       match_reason: 'Prospect has acute pain with dropped after-hours leads and asks for immediate agency automation assistance.',
       status: 'new',
+      matched_keywords: ['after-hours'],
     },
     {
       id: 't-2',
@@ -36,6 +46,7 @@ export default function ThreadsPage() {
       match_score: 91,
       match_reason: 'Founder actively seeking agency partnership for predictable outbound pipeline.',
       status: 'new',
+      matched_keywords: ['outbound'],
     },
     {
       id: 't-3',
@@ -47,17 +58,20 @@ export default function ThreadsPage() {
       match_score: 86,
       match_reason: 'Explicit buying signal for custom AI chatbots.',
       status: 'new',
+      matched_keywords: ['chatbot'],
     },
   ]);
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
-      if (params.get('quote') === '1' && threads.length > 0) {
-        setSelectedQuoteThread(threads[0]);
+      if (params.get('quote') === '1') {
+        setSelectedQuoteThread((prev) => prev ?? threads[0] ?? null);
       }
     }
-  }, [threads]);
+    // Intentionally run once on mount for ?quote=1 deep linking
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleScan = async () => {
     setIsScanning(true);
@@ -74,7 +88,7 @@ export default function ThreadsPage() {
   };
 
   const handleDismiss = async (id: string, reason: string) => {
-    await dismissThread(id, 'mock-workspace-id', reason as any);
+    await dismissThread(id, 'mock-workspace-id', reason as 'wrong_person' | 'no_budget' | 'competitor' | 'outdated');
     setThreads(prev => prev.filter(t => t.id !== id));
   };
 
@@ -96,15 +110,24 @@ export default function ThreadsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-zinc-50 dark:bg-zinc-900 py-8 px-4">
-      <div className="max-w-3xl mx-auto space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
-            Ranked Signal Feed
-          </h1>
-          <p className="text-sm text-zinc-500 mt-1">
-            Real-time intent signals scored against your Ideal Customer Profile.
-          </p>
+    <div className="min-h-[calc(100vh-3.5rem)] bg-neutral-950 text-neutral-100 py-8 px-4 sm:px-6">
+      <div className="max-w-6xl mx-auto space-y-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-white">
+              Ranked Signal Feed
+            </h1>
+            <p className="text-sm text-neutral-400 mt-1">
+              Real-time intent signals scored against your Ideal Customer Profile and live Bayesian outcome weights.
+            </p>
+          </div>
+          <Link
+            href="/outreach"
+            className="inline-flex items-center gap-1.5 text-xs px-3.5 py-2 rounded-lg bg-neutral-900 border border-neutral-800 text-neutral-200 hover:border-emerald-700 transition-colors"
+          >
+            Open Outreach Queue
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
         </div>
 
         <FeedToolbar
@@ -121,19 +144,25 @@ export default function ThreadsPage() {
 
         <div className="space-y-4">
           {filteredThreads.length === 0 ? (
-            <div className="text-center py-12 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl">
-              <p className="text-sm text-zinc-500">No leads found matching your active filters.</p>
+            <div className="text-center py-12 bg-neutral-900/40 border border-neutral-800 rounded-xl">
+              <p className="text-sm text-neutral-400">No leads found matching your active filters.</p>
             </div>
           ) : (
-            filteredThreads.map(thread => (
-              <ThreadCard
-                key={thread.id}
-                thread={thread}
-                onApprove={handleApprove}
-                onDismiss={handleDismiss}
-                onGenerateQuote={t => setSelectedQuoteThread(t)}
-              />
-            ))
+            filteredThreads.map(thread => {
+              const primaryKw = thread.matched_keywords?.[0];
+              const kwWeight = primaryKw ? INITIAL_SIGNAL_WEIGHTS[primaryKw] : undefined;
+              const weightBadge = kwWeight !== undefined ? classifyWeightBadge(kwWeight) : null;
+              return (
+                <ThreadCard
+                  key={thread.id}
+                  thread={thread}
+                  weightBadge={weightBadge}
+                  onApprove={handleApprove}
+                  onDismiss={handleDismiss}
+                  onGenerateQuote={t => setSelectedQuoteThread(t)}
+                />
+              );
+            })
           )}
         </div>
 
