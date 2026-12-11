@@ -28,7 +28,7 @@ vi.mock('@/lib/actions/deals', () => ({
 describe('Interactive Client Micro-Portal (QuotePortalClient)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    (getPublicQuoteByToken as any).mockResolvedValue({
+    vi.mocked(getPublicQuoteByToken).mockResolvedValue({
       success: true,
       quote: {
         id: 'sample-quote-1',

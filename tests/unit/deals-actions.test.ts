@@ -35,7 +35,7 @@ const VALID_TOKEN = 'a'.repeat(64);
 describe('Feature 04 Deals Server Actions & Option X Invariants', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    (hasSupabaseEnv as any).mockReturnValue(true);
+    vi.mocked(hasSupabaseEnv).mockReturnValue(true);
   });
 
   it('guards non-UUID workspace IDs cleanly before querying Postgres (prevents 22P02)', async () => {
@@ -48,8 +48,9 @@ describe('Feature 04 Deals Server Actions & Option X Invariants', () => {
     const res = await getPublicQuoteByToken('sample-quote-1', 'preview-token-123456');
     expect(res.success).toBe(true);
     expect(res.quote?.id).toBe('sample-quote-1');
-    expect((res.quote as any)?.portalToken).toBeUndefined();
-    expect((res.quote as any)?.workspaceId).toBeUndefined();
+    const publicView = res.quote as unknown as Record<string, unknown> | undefined;
+    expect(publicView?.portalToken).toBeUndefined();
+    expect(publicView?.workspaceId).toBeUndefined();
   });
 
   it('enforces verifyWorkspaceAccess on authenticated founder actions', async () => {
@@ -66,7 +67,7 @@ describe('Feature 04 Deals Server Actions & Option X Invariants', () => {
         };
       }),
     };
-    (createServerClient as any).mockResolvedValue(mockAuthClient);
+    vi.mocked(createServerClient).mockResolvedValue(mockAuthClient as never);
 
     const tiers = generateAnchoredQuoteTiers({
       prospectCompany: 'NexusTech',
@@ -90,8 +91,8 @@ describe('Feature 04 Deals Server Actions & Option X Invariants', () => {
   });
 
   it('creates 3-tier quote with unique portalToken, 64-hex pre-sign hash, and auto-advances thread stage', async () => {
-    const insertedQuotes: any[] = [];
-    const threadUpdates: any[] = [];
+    const insertedQuotes: Array<Record<string, unknown>> = [];
+    const threadUpdates: Array<Record<string, unknown>> = [];
     const mockAuthClient = {
       auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'usr-owner' } }, error: null }) },
       from: vi.fn((table: string) => {
@@ -114,7 +115,7 @@ describe('Feature 04 Deals Server Actions & Option X Invariants', () => {
         }
         if (table === 'quotes') {
           return {
-            insert: (row: any) => {
+            insert: (row: Record<string, unknown>) => {
               insertedQuotes.push(row);
               return {
                 select: () => ({
@@ -129,7 +130,7 @@ describe('Feature 04 Deals Server Actions & Option X Invariants', () => {
         }
         if (table === 'threads') {
           return {
-            update: (upd: any) => {
+            update: (upd: Record<string, unknown>) => {
               threadUpdates.push(upd);
               return { eq: () => ({ eq: vi.fn().mockResolvedValue({ error: null }) }) };
             },
@@ -138,7 +139,7 @@ describe('Feature 04 Deals Server Actions & Option X Invariants', () => {
         return { insert: vi.fn().mockResolvedValue({ error: null }) };
       }),
     };
-    (createServerClient as any).mockResolvedValue(mockAuthClient);
+    vi.mocked(createServerClient).mockResolvedValue(mockAuthClient as never);
 
     const tiers = generateAnchoredQuoteTiers({
       prospectCompany: 'ModernScale',
@@ -230,7 +231,7 @@ describe('Feature 04 Deals Server Actions & Option X Invariants', () => {
         return { insert: vi.fn().mockResolvedValue({ error: null }) };
       }),
     };
-    (createServiceRoleClient as any).mockResolvedValue(mockAdmin);
+    vi.mocked(createServiceRoleClient).mockResolvedValue(mockAdmin as never);
 
     // 1. Export spoofing attempt on INR quote fails GST check
     const fraudRes = await signClientQuote({
@@ -289,7 +290,7 @@ describe('Feature 04 Deals Server Actions & Option X Invariants', () => {
       },
     };
 
-    const insertedReview: any[] = [];
+    const insertedReview: Array<Record<string, unknown>> = [];
     const mockAuthClient = {
       auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'usr-owner' } }, error: null }) },
       rpc: vi.fn().mockResolvedValue({ data: 'INV-2026-27-0001', error: null }),
@@ -337,12 +338,12 @@ describe('Feature 04 Deals Server Actions & Option X Invariants', () => {
                 }),
               }),
             }),
-            insert: (row: any) => ({
+            insert: (row: Record<string, unknown>) => ({
               select: () => ({
                 single: vi.fn().mockResolvedValue({ data: { id: INVOICE_ID, ...row, created_at: '2026-12-11T10:00:00Z' }, error: null }),
               }),
             }),
-            update: (upd: any) => ({
+            update: (upd: Record<string, unknown>) => ({
               eq: () => ({
                 eq: () => ({
                   select: () => ({
@@ -366,7 +367,7 @@ describe('Feature 04 Deals Server Actions & Option X Invariants', () => {
         }
         if (table === 'verified_reviews') {
           return {
-            insert: (row: any) => {
+            insert: (row: Record<string, unknown>) => {
               insertedReview.push(row);
               return Promise.resolve({ error: null });
             },
@@ -375,7 +376,7 @@ describe('Feature 04 Deals Server Actions & Option X Invariants', () => {
         return { insert: vi.fn().mockResolvedValue({ error: null }) };
       }),
     };
-    (createServerClient as any).mockResolvedValue(mockAuthClient);
+    vi.mocked(createServerClient).mockResolvedValue(mockAuthClient as never);
 
     const invRes = await convertSignedQuoteToInvoice(QUOTE_ID, WS_ID);
     expect(invRes.success).toBe(true);
@@ -391,9 +392,9 @@ describe('Feature 04 Deals Server Actions & Option X Invariants', () => {
   });
 
   it('isolates MDIE weights on execution_failure, enables downsell rescue, and launches rescue quote', async () => {
-    const kwUpdates: any[] = [];
-    const eventLogInserts: any[] = [];
-    const outcomeUpdates: any[] = [];
+    const kwUpdates: unknown[] = [];
+    const eventLogInserts: Array<Record<string, unknown>> = [];
+    const outcomeUpdates: Array<Record<string, unknown>> = [];
     const tiers = generateAnchoredQuoteTiers({
       prospectCompany: 'OnboardFlow',
       agencyServices: ['AI Chatbots'],
@@ -440,21 +441,21 @@ describe('Feature 04 Deals Server Actions & Option X Invariants', () => {
                 }),
               }),
             }),
-            insert: (row: any) => ({
+            insert: (row: Record<string, unknown>) => ({
               select: () => ({ single: vi.fn().mockResolvedValue({ data: { id: '55555555-5555-4555-8555-555555555555', ...row }, error: null }) }),
             }),
           };
         }
         if (table === 'keyword_weights') {
-          return { upsert: (u: any) => { kwUpdates.push(u); return Promise.resolve({ error: null }); } };
+          return { upsert: (u: unknown) => { kwUpdates.push(u); return Promise.resolve({ error: null }); } };
         }
         if (table === 'event_log') {
-          return { insert: (row: any) => { eventLogInserts.push(row); return Promise.resolve({ error: null }); } };
+          return { insert: (row: Record<string, unknown>) => { eventLogInserts.push(row); return Promise.resolve({ error: null }); } };
         }
         if (table === 'outcomes') {
           return {
             insert: vi.fn().mockResolvedValue({ error: null }),
-            update: (upd: any) => {
+            update: (upd: Record<string, unknown>) => {
               outcomeUpdates.push(upd);
               return { eq: () => ({ eq: vi.fn().mockResolvedValue({ error: null }) }) };
             },
@@ -463,7 +464,7 @@ describe('Feature 04 Deals Server Actions & Option X Invariants', () => {
         return { insert: vi.fn().mockResolvedValue({ error: null }) };
       }),
     };
-    (createServerClient as any).mockResolvedValue(mockAuthClient);
+    vi.mocked(createServerClient).mockResolvedValue(mockAuthClient as never);
 
     const lossRes = await logDealLossAndResuscitate({
       workspaceId: WS_ID,

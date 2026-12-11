@@ -113,9 +113,14 @@ export default function OutreachPage() {
             <ArrowLeft className="w-4 h-4" />
             Back to Signal Feed
           </Link>
-          <span className="text-xs px-2.5 py-1 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-800">
-            Feature 03: Outreach Queue
-          </span>
+          <div className="flex items-center gap-3">
+            <Link href="/deals" className="text-xs px-3 py-1 rounded-lg bg-neutral-900 border border-neutral-800 text-neutral-200 hover:border-emerald-700 transition-colors">
+              Open Deal Ledger →
+            </Link>
+            <span className="text-xs px-2.5 py-1 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-800">
+              Feature 03: Outreach Queue
+            </span>
+          </div>
         </div>
 
         <div>

@@ -106,60 +106,93 @@ async function getAuthorizedContext(workspaceId: string): Promise<
   return { supabase, userId: user.id };
 }
 
-function mapQuoteRowToRecord(row: Record<string, any>): QuoteRecord {
+function getErrorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : 'Unexpected server error';
+}
+
+function stripSensitiveQuoteFields(quote: QuoteRecord): PublicQuoteDTO {
   return {
-    id: row.id,
-    threadId: row.thread_id ?? null,
-    workspaceId: row.workspace_id,
-    portalToken: row.portal_token || '',
-    signoffHash: row.signoff_hash,
-    status: row.status,
+    id: quote.id,
+    signoffHash: quote.signoffHash,
+    status: quote.status,
+    source: quote.source,
+    clientName: quote.clientName,
+    clientEmail: quote.clientEmail,
+    clientPhone: quote.clientPhone,
+    companyName: quote.companyName,
+    clientGstin: quote.clientGstin,
+    placeOfSupply: quote.placeOfSupply,
+    currency: quote.currency,
+    selectedTier: quote.selectedTier,
+    tiers: quote.tiers,
+    lineItems: quote.lineItems,
+    subtotalCents: quote.subtotalCents,
+    totalCents: quote.totalCents,
+    taxBreakdown: quote.taxBreakdown,
+    signerName: quote.signerName,
+    sentAt: quote.sentAt,
+    signedAt: quote.signedAt,
+    expiresAt: quote.expiresAt,
+    downsellParentQuoteId: quote.downsellParentQuoteId,
+    createdAt: quote.createdAt,
+  };
+}
+
+function mapQuoteRowToRecord(row: Record<string, unknown>): QuoteRecord {
+  const tax = row.tax_breakdown as TaxBreakdown | undefined;
+  return {
+    id: String(row.id),
+    threadId: (row.thread_id as string | null) ?? null,
+    workspaceId: String(row.workspace_id),
+    portalToken: String(row.portal_token || ''),
+    signoffHash: String(row.signoff_hash),
+    status: row.status as QuoteRecord['status'],
     source: row.source as DealSource,
-    clientName: row.client_name || 'Client',
-    clientEmail: row.client_email ?? null,
-    clientPhone: row.client_phone ?? null,
-    companyName: row.company_name || 'Agency Client',
-    clientGstin: row.client_gstin ?? null,
-    placeOfSupply: row.place_of_supply,
-    currency: (row.currency || 'INR') as SupportedCurrency,
-    selectedTier: (row.selected_tier || 'recommended') as QuoteTierKey,
-    tiers: (row.pricing_tiers || []) as QuoteTierOption[],
-    lineItems: (row.line_items || []) as QuoteLineItem[],
-    subtotalCents: Number(row.tax_breakdown?.subtotalCents ?? row.total_cents ?? 0),
+    clientName: String(row.client_name || 'Client'),
+    clientEmail: (row.client_email as string | null) ?? null,
+    clientPhone: (row.client_phone as string | null) ?? null,
+    companyName: String(row.company_name || 'Agency Client'),
+    clientGstin: (row.client_gstin as string | null) ?? null,
+    placeOfSupply: String(row.place_of_supply),
+    currency: ((row.currency as string) || 'INR') as SupportedCurrency,
+    selectedTier: ((row.selected_tier as string) || 'recommended') as QuoteTierKey,
+    tiers: ((row.pricing_tiers as QuoteTierOption[]) || []),
+    lineItems: ((row.line_items as QuoteLineItem[]) || []),
+    subtotalCents: Number(tax?.subtotalCents ?? row.total_cents ?? 0),
     totalCents: Number(row.total_cents ?? 0),
-    taxBreakdown: row.tax_breakdown as TaxBreakdown,
-    signerName: row.signer_name ?? null,
-    sentAt: row.sent_at ?? null,
-    signedAt: row.signed_at ?? null,
-    expiresAt: row.expires_at,
-    downsellParentQuoteId: row.downsell_parent_quote_id ?? null,
-    createdAt: row.created_at,
+    taxBreakdown: (tax ?? {}) as TaxBreakdown,
+    signerName: (row.signer_name as string | null) ?? null,
+    sentAt: (row.sent_at as string | null) ?? null,
+    signedAt: (row.signed_at as string | null) ?? null,
+    expiresAt: String(row.expires_at),
+    downsellParentQuoteId: (row.downsell_parent_quote_id as string | null) ?? null,
+    createdAt: String(row.created_at),
   };
 }
 
 function toPublicQuoteDto(quote: QuoteRecord): PublicQuoteDTO {
-  const { portalToken: _pt, workspaceId: _ws, threadId: _th, ...publicFields } = quote;
-  return publicFields;
+  return stripSensitiveQuoteFields(quote);
 }
 
-function mapInvoiceRowToRecord(row: Record<string, any>): InvoiceRecord {
+function mapInvoiceRowToRecord(row: Record<string, unknown>): InvoiceRecord {
+  const gstJson = row.gst_json as TaxBreakdown | undefined;
   return {
-    id: row.id,
-    quoteId: row.quote_id,
-    workspaceId: row.workspace_id,
-    invoiceNumber: row.invoice_number,
-    gstJson: row.gst_json as TaxBreakdown,
+    id: String(row.id),
+    quoteId: String(row.quote_id),
+    workspaceId: String(row.workspace_id),
+    invoiceNumber: String(row.invoice_number),
+    gstJson: (gstJson ?? {}) as TaxBreakdown,
     isLutExport: Boolean(row.is_lut_export),
-    subtotalCents: Number(row.subtotal_cents ?? row.gst_json?.subtotalCents ?? 0),
-    totalCents: Number(row.total_cents ?? row.gst_json?.grandTotalCents ?? 0),
-    currency: (row.currency || 'INR') as SupportedCurrency,
-    status: row.status,
-    paymentIntentUri: row.payment_intent_uri ?? null,
-    irn: row.irn ?? null,
-    ackNo: row.ack_no ?? null,
-    issuedAt: row.issued_at ?? null,
-    paidAt: row.paid_at ?? null,
-    createdAt: row.created_at,
+    subtotalCents: Number(row.subtotal_cents ?? gstJson?.subtotalCents ?? 0),
+    totalCents: Number(row.total_cents ?? gstJson?.grandTotalCents ?? 0),
+    currency: ((row.currency as string) || 'INR') as SupportedCurrency,
+    status: row.status as InvoiceRecord['status'],
+    paymentIntentUri: (row.payment_intent_uri as string | null) ?? null,
+    irn: (row.irn as string | null) ?? null,
+    ackNo: (row.ack_no as string | null) ?? null,
+    issuedAt: (row.issued_at as string | null) ?? null,
+    paidAt: (row.paid_at as string | null) ?? null,
+    createdAt: String(row.created_at),
   };
 }
 
@@ -259,19 +292,21 @@ export async function getDealsLedger(workspaceId: string): Promise<{
           .neq('status', 'cancelled'),
       ]);
 
-    const quoteByThread = new Map<string, Record<string, any>>();
-    const manualQuotes: Array<Record<string, any>> = [];
-    for (const q of quotes || []) {
-      if (q.thread_id && !quoteByThread.has(q.thread_id)) {
-        quoteByThread.set(q.thread_id, q);
-      } else if (!q.thread_id) {
+    const quoteByThread = new Map<string, QuoteRecord>();
+    const manualQuotes: QuoteRecord[] = [];
+    for (const rawQ of (quotes || []) as Array<Record<string, unknown>>) {
+      const q = mapQuoteRowToRecord(rawQ);
+      if (q.threadId && !quoteByThread.has(q.threadId)) {
+        quoteByThread.set(q.threadId, q);
+      } else if (!q.threadId) {
         manualQuotes.push(q);
       }
     }
 
-    const invoiceByQuote = new Map<string, Record<string, any>>();
-    for (const inv of invoices || []) {
-      invoiceByQuote.set(inv.quote_id, inv);
+    const invoiceByQuote = new Map<string, InvoiceRecord>();
+    for (const rawInv of (invoices || []) as Array<Record<string, unknown>>) {
+      const inv = mapInvoiceRowToRecord(rawInv);
+      invoiceByQuote.set(inv.quoteId, inv);
     }
 
     const deals: DealBoardItem[] = [];
@@ -285,30 +320,30 @@ export async function getDealsLedger(workspaceId: string): Promise<{
         workspaceId,
         clientName: th.author_name || th.author || 'Prospect',
         companyName: th.author_company || th.company_name || 'Signal Lead',
-        clientEmail: th.author_email ?? q?.client_email ?? null,
-        clientPhone: th.author_phone ?? q?.client_phone ?? null,
-        clientGstin: q?.client_gstin ?? th.client_gstin ?? null,
-        placeOfSupply: q?.place_of_supply ?? th.place_of_supply ?? workspace?.state_code ?? '36',
+        clientEmail: th.author_email ?? q?.clientEmail ?? null,
+        clientPhone: th.author_phone ?? q?.clientPhone ?? null,
+        clientGstin: q?.clientGstin ?? th.client_gstin ?? null,
+        placeOfSupply: q?.placeOfSupply ?? th.place_of_supply ?? workspace?.state_code ?? '36',
         source: 'winthread_signal',
         stage: (th.stage || 'qualified') as DealStage,
         currency: (q?.currency || 'INR') as SupportedCurrency,
-        dealValueCents: Number(q?.total_cents ?? 0),
+        dealValueCents: Number(q?.totalCents ?? 0),
         signalTitle: th.title || th.post_text?.slice(0, 80),
         signalExcerpt: th.content || th.post_text,
         signalUrl: th.thread_url || th.url,
         matchedKeywords: th.matched_keywords || [],
         quoteId: q?.id ?? null,
-        portalToken: q?.portal_token ?? null,
-        quoteSignoffHash: q?.signoff_hash ?? null,
+        portalToken: q?.portalToken ?? null,
+        quoteSignoffHash: q?.signoffHash ?? null,
         quoteStatus: q?.status,
-        selectedTier: q?.selected_tier,
-        tiers: q?.pricing_tiers,
-        taxBreakdown: q?.tax_breakdown,
+        selectedTier: q?.selectedTier,
+        tiers: q?.tiers,
+        taxBreakdown: q?.taxBreakdown,
         invoiceId: inv?.id ?? null,
-        invoiceNumber: inv?.invoice_number ?? null,
+        invoiceNumber: inv?.invoiceNumber ?? null,
         invoiceStatus: inv?.status,
-        paymentIntentUri: inv?.payment_intent_uri ?? null,
-        updatedAt: q?.updated_at || th.updated_at || th.created_at,
+        paymentIntentUri: inv?.paymentIntentUri ?? null,
+        updatedAt: th.updated_at || q?.createdAt || th.created_at,
       });
     }
 
@@ -319,28 +354,28 @@ export async function getDealsLedger(workspaceId: string): Promise<{
         id: q.id,
         threadId: null,
         workspaceId,
-        clientName: q.client_name || 'Direct Client',
-        companyName: q.company_name || 'Manual Import',
-        clientEmail: q.client_email ?? null,
-        clientPhone: q.client_phone ?? null,
-        clientGstin: q.client_gstin ?? null,
-        placeOfSupply: q.place_of_supply,
-        source: (q.source || 'manual_import') as DealSource,
+        clientName: q.clientName,
+        companyName: q.companyName,
+        clientEmail: q.clientEmail,
+        clientPhone: q.clientPhone,
+        clientGstin: q.clientGstin,
+        placeOfSupply: q.placeOfSupply,
+        source: q.source,
         stage,
-        currency: (q.currency || 'INR') as SupportedCurrency,
-        dealValueCents: Number(q.total_cents ?? 0),
+        currency: q.currency,
+        dealValueCents: q.totalCents,
         quoteId: q.id,
-        portalToken: q.portal_token ?? null,
-        quoteSignoffHash: q.signoff_hash ?? null,
+        portalToken: q.portalToken,
+        quoteSignoffHash: q.signoffHash,
         quoteStatus: q.status,
-        selectedTier: q.selected_tier,
-        tiers: q.pricing_tiers,
-        taxBreakdown: q.tax_breakdown,
+        selectedTier: q.selectedTier,
+        tiers: q.tiers,
+        taxBreakdown: q.taxBreakdown,
         invoiceId: inv?.id ?? null,
-        invoiceNumber: inv?.invoice_number ?? null,
+        invoiceNumber: inv?.invoiceNumber ?? null,
         invoiceStatus: inv?.status,
-        paymentIntentUri: inv?.payment_intent_uri ?? null,
-        updatedAt: q.updated_at || q.created_at,
+        paymentIntentUri: inv?.paymentIntentUri ?? null,
+        updatedAt: q.createdAt,
       });
     }
 
@@ -351,8 +386,8 @@ export async function getDealsLedger(workspaceId: string): Promise<{
       workspaceStateCode: workspace?.state_code ?? null,
       workspaceUpiVpa: workspace?.upi_vpa ?? null,
     };
-  } catch (err: any) {
-    return { success: false, deals: [], error: err.message };
+  } catch (err: unknown) {
+    return { success: false, deals: [], error: getErrorMessage(err) };
   }
 }
 
@@ -460,8 +495,8 @@ export async function createAnchoredQuote(input: CreateAnchoredQuoteInput): Prom
       quote,
       portalUrl: `/portal/quote/${quote.id}?token=${portalToken}`,
     };
-  } catch (err: any) {
-    return { success: false, error: err.message };
+  } catch (err: unknown) {
+    return { success: false, error: getErrorMessage(err) };
   }
 }
 
@@ -527,8 +562,8 @@ export async function getPublicQuoteByToken(
         legalAddress: workspaceRow?.legal_address ?? null,
       },
     };
-  } catch (err: any) {
-    return { success: false, error: err.message };
+  } catch (err: unknown) {
+    return { success: false, error: getErrorMessage(err) };
   }
 }
 
@@ -676,8 +711,8 @@ export async function signClientQuote(input: SignClientQuoteInput): Promise<{
       signoffHash,
       quote: signedRecord,
     };
-  } catch (err: any) {
-    return { success: false, error: err.message };
+  } catch (err: unknown) {
+    return { success: false, error: getErrorMessage(err) };
   }
 }
 
@@ -794,8 +829,8 @@ export async function convertSignedQuoteToInvoice(
     });
 
     return { success: true, invoice: mapInvoiceRowToRecord(insertedInv) };
-  } catch (err: any) {
-    return { success: false, error: err.message };
+  } catch (err: unknown) {
+    return { success: false, error: getErrorMessage(err) };
   }
 }
 
@@ -857,8 +892,8 @@ export async function markInvoicePaid(
       invoice: mapInvoiceRowToRecord(updatedInv),
       verifiedReviewHash: reviewHash,
     };
-  } catch (err: any) {
-    return { success: false, error: err.message };
+  } catch (err: unknown) {
+    return { success: false, error: getErrorMessage(err) };
   }
 }
 
@@ -965,8 +1000,8 @@ export async function logDealLossAndResuscitate(
       weightDelta,
       downsellTier,
     };
-  } catch (err: any) {
-    return { success: false, error: err.message };
+  } catch (err: unknown) {
+    return { success: false, error: getErrorMessage(err) };
   }
 }
 
@@ -1061,7 +1096,7 @@ export async function launchDownsellQuote(input: LaunchDownsellQuoteInput): Prom
       quote,
       portalUrl: `/portal/quote/${quote.id}?token=${portalToken}`,
     };
-  } catch (err: any) {
-    return { success: false, error: err.message };
+  } catch (err: unknown) {
+    return { success: false, error: getErrorMessage(err) };
   }
 }
