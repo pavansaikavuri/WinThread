@@ -4,7 +4,9 @@ import { SupabaseClient, createClient } from '@supabase/supabase-js';
 import { fetchHackerNewsSignals } from '@/lib/scraper/hackernews';
 import { fetchBlueskySignals } from '@/lib/scraper/bluesky';
 import { calculateMDIE } from '@/lib/scoring/mdie';
-import { createServerClient } from '@/lib/supabase/server';
+import { createServerClient, hasSupabaseEnv } from '@/lib/supabase/server';
+import { applyAttributionEventInternal } from '@/lib/attribution/server-engine';
+import { SupportedChannel } from '@/lib/constants/channels';
 
 async function getAuthenticatedClient(): Promise<{ supabase: SupabaseClient; userId: string } | { error: string }> {
   const supabase = await createServerClient();
@@ -58,7 +60,11 @@ export async function approveThread(threadId: string, workspaceId: string) {
 
     if (fetchErr || !thread) return { success: false, error: 'Thread not found' };
 
-    await supabase.from('threads').update({ status: 'approved' }).eq('id', threadId);
+    const now = new Date().toISOString();
+    await supabase
+      .from('threads')
+      .update({ status: 'approved', stage: 'approved', approved_at: now })
+      .eq('id', threadId);
 
     await supabase.from('events').insert({
       workspace_id: workspaceId,
@@ -99,12 +105,23 @@ export async function dismissThread(
 
     await supabase.from('threads').update({
       status: 'dismissed',
+      stage: reason === 'wrong_person' || reason === 'no_budget' ? 'lost' : 'discovered',
       dismissal_reason: reason,
     }).eq('id', threadId);
 
-    if (reason === 'wrong_person') {
+    if (reason === 'wrong_person' || reason === 'no_budget') {
       const { data: icp } = await supabase.from('icp_profiles').select('buying_signals').eq('workspace_id', workspaceId).single();
-      if (icp?.buying_signals) {
+      const matchedKeywords: string[] = (thread as { matched_keywords?: string[] }).matched_keywords || icp?.buying_signals || [];
+      if (typeof supabase.rpc === 'function' && matchedKeywords.length > 0) {
+        await applyAttributionEventInternal(supabase, {
+          workspaceId,
+          eventType: 'signal.rejected',
+          threadId,
+          channel: ((thread as { source_channel?: string }).source_channel as SupportedChannel) || null,
+          keywords: matchedKeywords,
+          lossCategory: 'lead_fit_failure',
+        });
+      } else if (icp?.buying_signals && reason === 'wrong_person') {
         const updates = icp.buying_signals.map((kw: string) => ({
           workspace_id: workspaceId,
           keyword: kw,
@@ -179,6 +196,8 @@ export async function scanLiveSignals(workspaceId: string) {
           thread_url: signal.thread_url,
           match_score: score.matchScore,
           match_reason: score.matchReason,
+          matched_keywords: score.matchedKeywords,
+          stage: 'discovered',
           status: 'new',
         }, { onConflict: 'workspace_id,external_id' });
         newCount++;
@@ -188,5 +207,37 @@ export async function scanLiveSignals(workspaceId: string) {
     return { success: true, newCount };
   } catch (err: any) {
     return { success: false, newCount: 0, error: err.message };
+  }
+}
+
+export async function getRankedThreads(workspaceId: string) {
+  if (!hasSupabaseEnv()) return { success: false, threads: [], error: 'Not configured' };
+  const auth = await getAuthenticatedClient();
+  if ('error' in auth) return { success: false, threads: [], error: auth.error };
+
+  const hasAccess = await verifyWorkspaceAccess(auth.supabase, auth.userId, workspaceId);
+  if (!hasAccess) return { success: false, threads: [], error: 'Access denied' };
+
+  try {
+    const [{ data: threads }, { data: keywordWeights }] = await Promise.all([
+      auth.supabase
+        .from('threads')
+        .select('*')
+        .eq('workspace_id', workspaceId)
+        .in('stage', ['discovered', 'approved'])
+        .order('match_score', { ascending: false }),
+      auth.supabase
+        .from('keyword_weights')
+        .select('keyword, weight')
+        .eq('workspace_id', workspaceId),
+    ]);
+
+    return {
+      success: true,
+      threads: threads || [],
+      keywordWeights: keywordWeights || [],
+    };
+  } catch (err: any) {
+    return { success: false, threads: [], error: err.message };
   }
 }

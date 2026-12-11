@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { ExternalLink, Copy, Check, FileText, Sparkles } from 'lucide-react';
+import { WeightBadge } from '@/types/attribution';
 
 export interface ThreadItem {
   id: string;
@@ -13,6 +14,7 @@ export interface ThreadItem {
   match_score: number;
   match_reason: string;
   status: string;
+  matched_keywords?: string[];
 }
 
 interface ThreadCardProps {
@@ -20,9 +22,10 @@ interface ThreadCardProps {
   onApprove: (id: string) => void;
   onDismiss: (id: string, reason: string) => void;
   onGenerateQuote: (thread: ThreadItem) => void;
+  weightBadge?: WeightBadge | null;
 }
 
-export function ThreadCard({ thread, onApprove, onDismiss, onGenerateQuote }: ThreadCardProps) {
+export function ThreadCard({ thread, onApprove, onDismiss, onGenerateQuote, weightBadge }: ThreadCardProps) {
   const [copied, setCopied] = useState(false);
   const [showDismiss, setShowDismiss] = useState(false);
 
@@ -38,26 +41,37 @@ export function ThreadCard({ thread, onApprove, onDismiss, onGenerateQuote }: Th
   const isHot = thread.match_score >= 85;
 
   return (
-    <div className="p-5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl space-y-4 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors">
+    <div className="p-5 bg-neutral-900/50 border border-neutral-800 rounded-xl space-y-4 hover:border-neutral-700 transition-colors">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="text-xs uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">
+          <span className="text-xs uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-neutral-800 text-neutral-300">
             {thread.source_channel}
           </span>
-          <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100">@{thread.author}</span>
+          <span className="text-sm font-medium text-neutral-100">@{thread.author}</span>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {weightBadge && (
+            <span
+              className={`text-xs px-2.5 py-0.5 rounded-full font-semibold border ${
+                weightBadge.tone === 'boosted'
+                  ? 'bg-emerald-950/70 text-emerald-300 border-emerald-800/80'
+                  : 'bg-red-950/70 text-red-300 border-red-800/80'
+              }`}
+            >
+              {weightBadge.label}
+            </span>
+          )}
           {isHot && (
-            <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 font-semibold">
+            <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-amber-950/70 text-amber-300 border border-amber-800/60 font-semibold">
               <Sparkles className="w-3 h-3" /> HOT
             </span>
           )}
           <span
             className={`text-xs px-2.5 py-0.5 rounded-full font-semibold ${
               thread.match_score >= 85
-                ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400'
-                : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
+                ? 'bg-emerald-950/70 text-emerald-300 border border-emerald-800/60'
+                : 'bg-neutral-800 text-neutral-300'
             }`}
           >
             {thread.match_score}% Match
@@ -67,22 +81,22 @@ export function ThreadCard({ thread, onApprove, onDismiss, onGenerateQuote }: Th
 
       {/* Body */}
       <div className="space-y-1">
-        <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{thread.title}</h3>
-        <p className="text-xs text-zinc-600 dark:text-zinc-400 line-clamp-2">{thread.content}</p>
+        <h3 className="text-sm font-semibold text-neutral-100">{thread.title}</h3>
+        <p className="text-xs text-neutral-400 line-clamp-2">{thread.content}</p>
       </div>
 
       {/* Reason Box */}
-      <div className="p-2.5 bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-100 dark:border-zinc-800/80 rounded-lg text-xs text-zinc-500 italic">
+      <div className="p-2.5 bg-neutral-950/80 border border-neutral-800/80 rounded-lg text-xs text-neutral-400 italic">
         Why: {thread.match_reason}
       </div>
 
       {/* Footer Actions */}
-      <div className="flex items-center justify-between pt-2 border-t border-zinc-100 dark:border-zinc-900">
+      <div className="flex items-center justify-between pt-2 border-t border-neutral-800/70">
         <a
           href={thread.thread_url}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 text-xs text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+          className="inline-flex items-center gap-1 text-xs text-neutral-400 hover:text-white"
         >
           View Live Post <ExternalLink className="w-3 h-3" />
         </a>

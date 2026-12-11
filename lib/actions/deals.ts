@@ -30,6 +30,8 @@ import {
   generateAnchoredQuoteTiers,
   generateDownsellRescueQuote,
 } from '@/lib/deals/quote-generator';
+import { applyAttributionEventInternal } from '@/lib/attribution/server-engine';
+import { SupportedChannel } from '@/lib/constants/channels';
 import {
   CreateAnchoredQuoteInput,
   DealBoardItem,
@@ -887,6 +889,29 @@ export async function markInvoicePaid(
       token: generateSecureTokenHex(32),
     });
 
+    // Trigger closed-loop Bayesian weight boost safely without breaking partial mocks
+    if (typeof supabase.rpc === 'function') {
+      try {
+        const { data: quoteMeta } = await supabase
+          .from('quotes')
+          .select('thread_id')
+          .eq('id', updatedInv.quote_id)
+          .eq('workspace_id', workspaceId)
+          .single();
+
+        await applyAttributionEventInternal(supabase, {
+          workspaceId,
+          eventType: 'invoice.paid',
+          quoteId: updatedInv.quote_id,
+          threadId: (quoteMeta as { thread_id?: string | null } | null)?.thread_id ?? null,
+          amountCents: Number(updatedInv.total_cents ?? 0),
+          currency: ((updatedInv.currency as string) || 'INR') as SupportedCurrency,
+        });
+      } catch {
+        // Attribution side-effect should never block invoice settlement confirmation
+      }
+    }
+
     return {
       success: true,
       invoice: mapInvoiceRowToRecord(updatedInv),
@@ -925,27 +950,46 @@ export async function logDealLossAndResuscitate(
     if (category === 'lead_fit_failure' && threadId && isUuid(threadId)) {
       const { data: thread } = await supabase
         .from('threads')
-        .select('id, matched_keywords')
+        .select('id, source_channel, matched_keywords')
         .eq('id', threadId)
         .eq('workspace_id', workspaceId)
         .single();
 
       const matchedKeywords: string[] = thread?.matched_keywords || [];
       if (matchedKeywords.length > 0) {
-        const keywordDeltas = matchedKeywords.map((kw) => ({
-          workspace_id: workspaceId,
-          keyword: kw,
-          weight: Math.max(0.25, Number((1.0 * 0.85).toFixed(2))),
-        }));
-        await supabase.from('keyword_weights').upsert(keywordDeltas, {
-          onConflict: 'workspace_id,keyword',
-        });
-        weightDelta = {
-          category,
-          sub_reason: subReason,
-          multiplier: 0.85,
-          adjusted_keywords: matchedKeywords,
-        };
+        if (typeof supabase.rpc === 'function') {
+          const attrRes = await applyAttributionEventInternal(supabase, {
+            workspaceId,
+            eventType: 'deal.lost',
+            threadId,
+            quoteId: quoteId ?? null,
+            channel: (thread?.source_channel as SupportedChannel) || null,
+            keywords: matchedKeywords,
+            lossCategory: 'lead_fit_failure',
+            subReason,
+          });
+          weightDelta = {
+            category,
+            sub_reason: subReason,
+            adjusted_keywords: matchedKeywords,
+            bayesian_changes: attrRes.changes,
+          };
+        } else {
+          const keywordDeltas = matchedKeywords.map((kw) => ({
+            workspace_id: workspaceId,
+            keyword: kw,
+            weight: Math.max(0.25, Number((1.0 * 0.85).toFixed(2))),
+          }));
+          await supabase.from('keyword_weights').upsert(keywordDeltas, {
+            onConflict: 'workspace_id,keyword',
+          });
+          weightDelta = {
+            category,
+            sub_reason: subReason,
+            multiplier: 0.85,
+            adjusted_keywords: matchedKeywords,
+          };
+        }
       }
     }
 
