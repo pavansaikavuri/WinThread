@@ -106,21 +106,25 @@ const INITIAL_DEAL_ITEMS: DealBoardItem[] = [
 
 export default function DealsPage() {
   const [deals, setDeals] = useState<DealBoardItem[]>(INITIAL_DEAL_ITEMS);
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState<string>('default-workspace');
   const [workspaceGstin, setWorkspaceGstin] = useState<string | null>('36AAAAA0000A1Z3');
   const [workspaceStateCode, setWorkspaceStateCode] = useState<string>('36');
   const [workspaceUpiVpa, setWorkspaceUpiVpa] = useState<string | null>('winthread@okicici');
+  const [isDemoMode, setIsDemoMode] = useState(true);
 
   useEffect(() => {
     let active = true;
     async function hydrate() {
       try {
-        const res = await getDealsLedger('default-workspace');
+        const res = await getDealsLedger('');
         if (!active) return;
-        if (res.success && res.deals.length > 0) {
-          setDeals(res.deals);
+        if (res.success) {
+          if (res.workspaceId) setActiveWorkspaceId(res.workspaceId);
+          setDeals(res.deals || []);
           if (res.workspaceGstin !== undefined) setWorkspaceGstin(res.workspaceGstin);
           if (res.workspaceStateCode) setWorkspaceStateCode(res.workspaceStateCode);
           if (res.workspaceUpiVpa !== undefined) setWorkspaceUpiVpa(res.workspaceUpiVpa);
+          setIsDemoMode(false);
         }
       } catch {
         // Resilient preview fallback preserved
@@ -165,9 +169,21 @@ export default function DealsPage() {
           </p>
         </div>
 
+        {isDemoMode && (
+          <div className="p-4 bg-amber-950/30 border border-amber-800 rounded-lg text-amber-300 text-sm flex items-center justify-between">
+            <span>
+              Demo mode — data is not persisted.{' '}
+              <Link href="/login" className="underline">
+                Sign in
+              </Link>{' '}
+              to save deals and quotes.
+            </span>
+          </div>
+        )}
+
         <DealBoard
           deals={deals}
-          workspaceId="default-workspace"
+          workspaceId={activeWorkspaceId}
           workspaceGstin={workspaceGstin}
           workspaceStateCode={workspaceStateCode}
           workspaceUpiVpa={workspaceUpiVpa}

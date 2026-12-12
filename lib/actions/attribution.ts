@@ -1,7 +1,7 @@
 'use server';
 
 import { SupabaseClient } from '@supabase/supabase-js';
-import { createServerClient, hasSupabaseEnv } from '@/lib/supabase/server';
+import { createWorkspaceClient } from '@/lib/supabase/server';
 import {
   attributionEventSchema,
   resetWeightSchema,
@@ -32,54 +32,37 @@ function getErrorMessage(err: unknown): string {
   return err instanceof Error ? err.message : 'Unexpected attribution error';
 }
 
-async function verifyWorkspaceAccess(
-  supabase: SupabaseClient,
-  userId: string,
-  workspaceId: string
-): Promise<boolean> {
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('workspace_id')
-    .eq('id', userId)
-    .single();
+async function resolveWorkspaceTarget(supabase: SupabaseClient, workspaceId?: string | null): Promise<string> {
+  const candidate = workspaceId?.trim() || '';
+  if (candidate && candidate !== 'default-workspace' && candidate !== 'mock-workspace-id') {
+    return candidate;
+  }
+  if (typeof supabase.auth?.getUser !== 'function') return candidate;
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return candidate;
 
+  const metaWs = (user.app_metadata?.workspace_id as string | undefined)?.trim();
+  if (metaWs) return metaWs;
+
+  const { data: owned } = await supabase
+    .from('workspaces')
+    .select('id')
+    .eq('owner_id', user.id)
+    .limit(1)
+    .maybeSingle();
+
+  return (owned?.id as string | undefined) || candidate;
+}
+
+async function verifyWorkspaceAccess(supabase: SupabaseClient, workspaceId: string): Promise<boolean> {
+  if (!isUuid(workspaceId)) return false;
   const { data: workspace } = await supabase
     .from('workspaces')
-    .select('id, owner_id')
+    .select('id')
     .eq('id', workspaceId)
     .single();
 
-  if (!workspace) return false;
-  return workspace.owner_id === userId || profile?.workspace_id === workspaceId;
-}
-
-async function getAuthorizedContext(workspaceId: string): Promise<
-  | { supabase: SupabaseClient; userId: string }
-  | { error: string }
-> {
-  if (!isUuid(workspaceId)) {
-    return { error: 'Invalid or preview workspace ID' };
-  }
-  if (!hasSupabaseEnv()) {
-    return { error: 'Supabase environment not configured' };
-  }
-
-  const supabase = await createServerClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { error: 'Unauthorized' };
-  }
-
-  const hasAccess = await verifyWorkspaceAccess(supabase, user.id, workspaceId);
-  if (!hasAccess) {
-    return { error: 'Access denied to this workspace' };
-  }
-
-  return { supabase, userId: user.id };
+  return !!workspace;
 }
 
 export async function getAttributionSnapshot(workspaceId: string): Promise<{
@@ -87,13 +70,24 @@ export async function getAttributionSnapshot(workspaceId: string): Promise<{
   snapshot?: AttributionSnapshot;
   error?: string;
 }> {
-  const ctx = await getAuthorizedContext(workspaceId);
-  if ('error' in ctx) {
-    return { success: false, error: ctx.error };
+  const trimmed = workspaceId?.trim() || '';
+  const isPlaceholder = !trimmed || trimmed === 'default-workspace' || trimmed === 'mock-workspace-id';
+  if (!isPlaceholder && !isUuid(trimmed)) {
+    return { success: false, error: 'Invalid workspace ID' };
   }
 
+  const supabase = await createWorkspaceClient();
+  if (!supabase) return { success: false, error: 'Unauthorized' };
+
+  const targetWorkspaceId = await resolveWorkspaceTarget(supabase, workspaceId);
+  if (!isUuid(targetWorkspaceId)) {
+    return { success: false, error: 'Invalid workspace ID' };
+  }
+
+  const hasAccess = await verifyWorkspaceAccess(supabase, targetWorkspaceId);
+  if (!hasAccess) return { success: false, error: 'Access denied' };
+
   try {
-    const { supabase } = ctx;
     const [
       { data: channelRows },
       { data: keywordRows },
@@ -101,22 +95,22 @@ export async function getAttributionSnapshot(workspaceId: string): Promise<{
       { data: alertRows },
       { data: outcomeRows },
     ] = await Promise.all([
-      supabase.from('weights').select('*').eq('workspace_id', workspaceId).order('weight', { ascending: false }),
-      supabase.from('keyword_weights').select('*').eq('workspace_id', workspaceId).order('weight', { ascending: false }),
+      supabase.from('weights').select('*').eq('workspace_id', targetWorkspaceId).order('weight', { ascending: false }),
+      supabase.from('keyword_weights').select('*').eq('workspace_id', targetWorkspaceId).order('weight', { ascending: false }),
       supabase
         .from('weight_change_log')
         .select('*')
-        .eq('workspace_id', workspaceId)
+        .eq('workspace_id', targetWorkspaceId)
         .order('timestamp', { ascending: false })
         .limit(25),
       supabase
         .from('event_log')
         .select('*')
-        .eq('workspace_id', workspaceId)
+        .eq('workspace_id', targetWorkspaceId)
         .eq('event_type', 'execution_failure')
         .order('timestamp', { ascending: false })
         .limit(15),
-      supabase.from('outcomes').select('id, type').eq('workspace_id', workspaceId),
+      supabase.from('outcomes').select('id, type').eq('workspace_id', targetWorkspaceId),
     ]);
 
     const sourceWeights: ChannelWeightRecord[] = ((channelRows || []) as Array<Record<string, unknown>>).map(
@@ -179,7 +173,7 @@ export async function getAttributionSnapshot(workspaceId: string): Promise<{
     return {
       success: true,
       snapshot: {
-        workspaceId,
+        workspaceId: targetWorkspaceId,
         sourceWeights,
         keywordWeights,
         precisionHistory: [
@@ -205,13 +199,14 @@ export async function recordAttributionOutcome(
     return { success: false, error: parsed.error.issues[0]?.message || 'Invalid attribution event' };
   }
 
-  const ctx = await getAuthorizedContext(parsed.data.workspaceId);
-  if ('error' in ctx) {
-    return { success: false, error: ctx.error };
-  }
+  const supabase = await createWorkspaceClient();
+  if (!supabase) return { success: false, error: 'Unauthorized' };
+
+  const hasAccess = await verifyWorkspaceAccess(supabase, parsed.data.workspaceId);
+  if (!hasAccess) return { success: false, error: 'Access denied' };
 
   try {
-    const result = await applyAttributionEventInternal(ctx.supabase, parsed.data);
+    const result = await applyAttributionEventInternal(supabase, parsed.data);
     return { success: true, result };
   } catch (err: unknown) {
     return { success: false, error: getErrorMessage(err) };
@@ -229,13 +224,13 @@ export async function toggleWeightPin(input: {
     return { success: false, error: parsed.error.issues[0]?.message || 'Invalid pin payload' };
   }
 
-  const ctx = await getAuthorizedContext(parsed.data.workspaceId);
-  if ('error' in ctx) {
-    return { success: false, error: ctx.error };
-  }
+  const supabase = await createWorkspaceClient();
+  if (!supabase) return { success: false, error: 'Unauthorized' };
+
+  const hasAccess = await verifyWorkspaceAccess(supabase, parsed.data.workspaceId);
+  if (!hasAccess) return { success: false, error: 'Access denied' };
 
   try {
-    const { supabase } = ctx;
     const table = parsed.data.targetType === 'keyword' ? 'keyword_weights' : 'weights';
     const keyCol = parsed.data.targetType === 'keyword' ? 'keyword' : 'channel';
     const now = new Date().toISOString();
@@ -279,13 +274,13 @@ export async function resetAttributeWeight(input: {
     return { success: false, error: parsed.error.issues[0]?.message || 'Invalid reset payload' };
   }
 
-  const ctx = await getAuthorizedContext(parsed.data.workspaceId);
-  if ('error' in ctx) {
-    return { success: false, error: ctx.error };
-  }
+  const supabase = await createWorkspaceClient();
+  if (!supabase) return { success: false, error: 'Unauthorized' };
+
+  const hasAccess = await verifyWorkspaceAccess(supabase, parsed.data.workspaceId);
+  if (!hasAccess) return { success: false, error: 'Access denied' };
 
   try {
-    const { supabase } = ctx;
     const table = parsed.data.targetType === 'keyword' ? 'keyword_weights' : 'weights';
     const keyCol = parsed.data.targetType === 'keyword' ? 'keyword' : 'channel';
     const now = new Date().toISOString();

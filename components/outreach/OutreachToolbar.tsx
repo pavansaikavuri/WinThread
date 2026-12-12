@@ -1,8 +1,7 @@
 'use client';
 
 import React from 'react';
-import { CommunicationChannel } from '@/types/outreach';
-import { Send, CheckCircle2, Shield } from 'lucide-react';
+import { CheckCircle2, Shield } from 'lucide-react';
 
 interface OutreachToolbarProps {
   contactedTodayCount: number;

@@ -113,8 +113,8 @@ describe('Feature 04 Option X Migration (20261211_deal_ledger_option_x.sql)', ()
   });
 });
 
-describe('Feature 05 Attribution Migration (20261211_attribution_engine.sql)', () => {
-  const attrMigrationPath = path.resolve(process.cwd(), 'supabase/migrations/20261211_attribution_engine.sql');
+describe('Feature 05 Attribution Migration (20261212_attribution_engine.sql)', () => {
+  const attrMigrationPath = path.resolve(process.cwd(), 'supabase/migrations/20261212_attribution_engine.sql');
   const attrSql = fs.readFileSync(attrMigrationPath, 'utf8');
 
   it('adds Bayesian counters and pin lock columns to keyword_weights and weights', () => {
@@ -129,5 +129,22 @@ describe('Feature 05 Attribution Migration (20261211_attribution_engine.sql)', (
     expect(attrSql).toContain('FOR SELECT');
     expect(attrSql).toContain('CREATE OR REPLACE FUNCTION apply_bayesian_weight_delta');
     expect(attrSql).toContain('weight_change_log_outcome_type_check');
+  });
+});
+
+describe('Auth Workspace Claims Migration (20261213_auth_workspace_claims.sql)', () => {
+  const authClaimsPath = path.resolve(process.cwd(), 'supabase/migrations/20261213_auth_workspace_claims.sql');
+  const authClaimsSql = fs.readFileSync(authClaimsPath, 'utf8');
+
+  it('defines current_workspace_id helper reading workspace_id and app_metadata claims', () => {
+    expect(authClaimsSql).toContain('CREATE OR REPLACE FUNCTION public.current_workspace_id()');
+    expect(authClaimsSql).toContain("auth.jwt() ->> 'workspace_id'");
+    expect(authClaimsSql).toContain("auth.jwt() -> 'app_metadata' ->> 'workspace_id'");
+  });
+
+  it('enforces owner_id fallback without breaking strict tenant isolation', () => {
+    expect(authClaimsSql).toContain('owner_id = auth.uid()');
+    expect(authClaimsSql).toContain('CREATE OR REPLACE FUNCTION public.custom_access_token_hook');
+    expect(authClaimsSql).toContain('webhook_receipts_read_only');
   });
 });

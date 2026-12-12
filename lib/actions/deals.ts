@@ -3,10 +3,9 @@
 import { headers } from 'next/headers';
 import { SupabaseClient } from '@supabase/supabase-js';
 import {
-  createServerClient,
   createServiceRoleClient,
   hasServiceRoleEnv,
-  hasSupabaseEnv,
+  createWorkspaceClient,
 } from '@/lib/supabase/server';
 import {
   createAnchoredQuoteSchema,
@@ -58,54 +57,37 @@ function isUuid(value: string | null | undefined): value is string {
   return Boolean(value && UUID_REGEX.test(value.trim()));
 }
 
-async function verifyWorkspaceAccess(
-  supabase: SupabaseClient,
-  userId: string,
-  workspaceId: string
-): Promise<boolean> {
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('workspace_id')
-    .eq('id', userId)
-    .single();
+async function resolveWorkspaceTarget(supabase: SupabaseClient, workspaceId?: string | null): Promise<string> {
+  const candidate = workspaceId?.trim() || '';
+  if (candidate && candidate !== 'default-workspace' && candidate !== 'mock-workspace-id') {
+    return candidate;
+  }
+  if (typeof supabase.auth?.getUser !== 'function') return candidate;
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return candidate;
 
+  const metaWs = (user.app_metadata?.workspace_id as string | undefined)?.trim();
+  if (metaWs) return metaWs;
+
+  const { data: owned } = await supabase
+    .from('workspaces')
+    .select('id')
+    .eq('owner_id', user.id)
+    .limit(1)
+    .maybeSingle();
+
+  return (owned?.id as string | undefined) || candidate;
+}
+
+async function verifyWorkspaceAccess(supabase: SupabaseClient, workspaceId: string): Promise<boolean> {
+  if (!isUuid(workspaceId)) return false;
   const { data: workspace } = await supabase
     .from('workspaces')
-    .select('id, owner_id, state_code, gstin, name, upi_vpa, legal_address')
+    .select('id')
     .eq('id', workspaceId)
     .single();
 
-  if (!workspace) return false;
-  return workspace.owner_id === userId || profile?.workspace_id === workspaceId;
-}
-
-async function getAuthorizedContext(workspaceId: string): Promise<
-  | { supabase: SupabaseClient; userId: string }
-  | { error: string }
-> {
-  if (!isUuid(workspaceId)) {
-    return { error: 'Invalid or preview workspace ID' };
-  }
-  if (!hasSupabaseEnv()) {
-    return { error: 'Supabase environment not configured' };
-  }
-
-  const supabase = await createServerClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { error: 'Unauthorized' };
-  }
-
-  const hasAccess = await verifyWorkspaceAccess(supabase, user.id, workspaceId);
-  if (!hasAccess) {
-    return { error: 'Access denied to this workspace' };
-  }
-
-  return { supabase, userId: user.id };
+  return !!workspace;
 }
 
 function getErrorMessage(err: unknown): string {
@@ -256,41 +238,53 @@ function buildSamplePreviewQuote(quoteId: string): {
 
 export async function getDealsLedger(workspaceId: string): Promise<{
   success: boolean;
+  workspaceId?: string;
   deals: DealBoardItem[];
   workspaceGstin?: string | null;
   workspaceStateCode?: string | null;
   workspaceUpiVpa?: string | null;
   error?: string;
 }> {
-  const ctx = await getAuthorizedContext(workspaceId);
-  if ('error' in ctx) {
-    return { success: false, deals: [], error: ctx.error };
+  const trimmed = workspaceId?.trim() || '';
+  const isPlaceholder = !trimmed || trimmed === 'default-workspace' || trimmed === 'mock-workspace-id';
+  if (!isPlaceholder && !isUuid(trimmed)) {
+    return { success: false, deals: [], error: 'Invalid workspace ID' };
   }
 
+  const supabase = await createWorkspaceClient();
+  if (!supabase) return { success: false, deals: [], error: 'Unauthorized' };
+
+  const targetWorkspaceId = await resolveWorkspaceTarget(supabase, workspaceId);
+  if (!isUuid(targetWorkspaceId)) {
+    return { success: false, deals: [], error: 'Invalid workspace ID' };
+  }
+
+  const hasAccess = await verifyWorkspaceAccess(supabase, targetWorkspaceId);
+  if (!hasAccess) return { success: false, deals: [], error: 'Access denied' };
+
   try {
-    const { supabase } = ctx;
     const [{ data: workspace }, { data: threads }, { data: quotes }, { data: invoices }] =
       await Promise.all([
         supabase
           .from('workspaces')
           .select('gstin, state_code, upi_vpa')
-          .eq('id', workspaceId)
+          .eq('id', targetWorkspaceId)
           .single(),
         supabase
           .from('threads')
           .select('*')
-          .eq('workspace_id', workspaceId)
+          .eq('workspace_id', targetWorkspaceId)
           .in('stage', ['qualified', 'quote_sent', 'won', 'lost'])
           .order('created_at', { ascending: false }),
         supabase
           .from('quotes')
           .select('*')
-          .eq('workspace_id', workspaceId)
+          .eq('workspace_id', targetWorkspaceId)
           .order('created_at', { ascending: false }),
         supabase
           .from('invoices')
           .select('*')
-          .eq('workspace_id', workspaceId)
+          .eq('workspace_id', targetWorkspaceId)
           .neq('status', 'cancelled'),
       ]);
 
@@ -319,7 +313,7 @@ export async function getDealsLedger(workspaceId: string): Promise<{
       deals.push({
         id: th.id,
         threadId: th.id,
-        workspaceId,
+        workspaceId: targetWorkspaceId,
         clientName: th.author_name || th.author || 'Prospect',
         companyName: th.author_company || th.company_name || 'Signal Lead',
         clientEmail: th.author_email ?? q?.clientEmail ?? null,
@@ -355,7 +349,7 @@ export async function getDealsLedger(workspaceId: string): Promise<{
       deals.push({
         id: q.id,
         threadId: null,
-        workspaceId,
+        workspaceId: targetWorkspaceId,
         clientName: q.clientName,
         companyName: q.companyName,
         clientEmail: q.clientEmail,
@@ -383,6 +377,7 @@ export async function getDealsLedger(workspaceId: string): Promise<{
 
     return {
       success: true,
+      workspaceId: targetWorkspaceId,
       deals,
       workspaceGstin: workspace?.gstin ?? null,
       workspaceStateCode: workspace?.state_code ?? null,
@@ -404,13 +399,13 @@ export async function createAnchoredQuote(input: CreateAnchoredQuoteInput): Prom
     return { success: false, error: parsed.error.issues[0]?.message || 'Invalid quote input' };
   }
 
-  const ctx = await getAuthorizedContext(parsed.data.workspaceId);
-  if ('error' in ctx) {
-    return { success: false, error: ctx.error };
-  }
+  const supabase = await createWorkspaceClient();
+  if (!supabase) return { success: false, error: 'Unauthorized' };
+
+  const hasAccess = await verifyWorkspaceAccess(supabase, parsed.data.workspaceId);
+  if (!hasAccess) return { success: false, error: 'Access denied' };
 
   try {
-    const { supabase } = ctx;
     const { data: workspace } = await supabase
       .from('workspaces')
       .select('state_code, gstin')
@@ -730,14 +725,13 @@ export async function convertSignedQuoteToInvoice(
     return { success: false, error: 'Invalid quote ID' };
   }
 
-  const ctx = await getAuthorizedContext(workspaceId);
-  if ('error' in ctx) {
-    return { success: false, error: ctx.error };
-  }
+  const supabase = await createWorkspaceClient();
+  if (!supabase) return { success: false, error: 'Unauthorized' };
+
+  const hasAccess = await verifyWorkspaceAccess(supabase, workspaceId);
+  if (!hasAccess) return { success: false, error: 'Access denied' };
 
   try {
-    const { supabase } = ctx;
-
     // Idempotency check matching partial unique index idx_invoices_unique_active_quote
     const { data: existingInv } = await supabase
       .from('invoices')
@@ -849,13 +843,13 @@ export async function markInvoicePaid(
     return { success: false, error: 'Invalid invoice ID' };
   }
 
-  const ctx = await getAuthorizedContext(workspaceId);
-  if ('error' in ctx) {
-    return { success: false, error: ctx.error };
-  }
+  const supabase = await createWorkspaceClient();
+  if (!supabase) return { success: false, error: 'Unauthorized' };
+
+  const hasAccess = await verifyWorkspaceAccess(supabase, workspaceId);
+  if (!hasAccess) return { success: false, error: 'Access denied' };
 
   try {
-    const { supabase } = ctx;
     const paidAt = new Date().toISOString();
 
     const { data: updatedInv, error: updErr } = await supabase
@@ -935,13 +929,13 @@ export async function logDealLossAndResuscitate(
     return { success: false, error: parsed.error.issues[0]?.message || 'Invalid loss attribution payload' };
   }
 
-  const ctx = await getAuthorizedContext(parsed.data.workspaceId);
-  if ('error' in ctx) {
-    return { success: false, error: ctx.error };
-  }
+  const supabase = await createWorkspaceClient();
+  if (!supabase) return { success: false, error: 'Unauthorized' };
+
+  const hasAccess = await verifyWorkspaceAccess(supabase, parsed.data.workspaceId);
+  if (!hasAccess) return { success: false, error: 'Access denied' };
 
   try {
-    const { supabase } = ctx;
     const now = new Date().toISOString();
     const { workspaceId, threadId, quoteId, category, subReason, flaggedFields } = parsed.data;
 
@@ -1060,13 +1054,13 @@ export async function launchDownsellQuote(input: LaunchDownsellQuoteInput): Prom
     return { success: false, error: parsed.error.issues[0]?.message || 'Invalid downsell input' };
   }
 
-  const ctx = await getAuthorizedContext(parsed.data.workspaceId);
-  if ('error' in ctx) {
-    return { success: false, error: ctx.error };
-  }
+  const supabase = await createWorkspaceClient();
+  if (!supabase) return { success: false, error: 'Unauthorized' };
+
+  const hasAccess = await verifyWorkspaceAccess(supabase, parsed.data.workspaceId);
+  if (!hasAccess) return { success: false, error: 'Access denied' };
 
   try {
-    const { supabase } = ctx;
     const { data: workspace } = await supabase
       .from('workspaces')
       .select('state_code')

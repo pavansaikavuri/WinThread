@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { OutreachThread, CallOutcomeType, CommunicationChannel } from '@/types/outreach';
 import { logCallOutcome } from '@/lib/actions/outreach';
-import { Phone, CheckCircle, ChevronDown, ChevronUp, X, Clock, AlertTriangle, ShieldCheck } from 'lucide-react';
+import { Phone, ChevronDown, ChevronUp, X, ShieldCheck } from 'lucide-react';
 
 interface CallScriptDrawerProps {
   isOpen: boolean;
@@ -22,14 +22,16 @@ export function CallScriptDrawer({
   serviceName,
   onOutcomeLogged,
 }: CallScriptDrawerProps) {
-  if (!isOpen) return null;
-
+  // All useState hooks must be called unconditionally at the top level
   const [activeStep, setActiveStep] = useState<number>(1);
   const [expandedObjection, setExpandedObjection] = useState<string | null>(null);
   const [selectedOutcome, setSelectedOutcome] = useState<CallOutcomeType | null>(null);
   const [consentGranted, setConsentGranted] = useState<boolean>(false);
   const [consentChannel, setConsentChannel] = useState<CommunicationChannel>('whatsapp');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+
+  // Early return after hooks are initialized
+  if (!isOpen) return null;
 
   const firstName = thread.author.split(' ')[0] || 'there';
   const company = thread.author_company || 'your company';

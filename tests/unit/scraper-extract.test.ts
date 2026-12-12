@@ -19,7 +19,7 @@ describe('extractAgencyTaxonomy', () => {
       status: 200,
       ok: true,
       text: async () => mockHtml,
-    } as any);
+    } as Response);
 
     const result = await extractAgencyTaxonomy('https://apexflow.ai');
     expect(result.success).toBe(true);
@@ -53,13 +53,13 @@ describe('fetchWithSafeRedirects', () => {
         ok: false,
         headers: new Headers({ location: '/landing' }),
         body: { cancel: cancelSpy },
-      } as any)
+      } as Response)
       .mockResolvedValueOnce({
         status: 200,
         ok: true,
         headers: new Headers(),
         text: async () => '<html><title>Apex</title></html>',
-      } as any);
+      } as Response);
 
     const { text, finalUrl } = await fetchWithSafeRedirects('https://apexflow.ai');
     expect(cancelSpy).toHaveBeenCalled();
@@ -74,7 +74,7 @@ describe('fetchWithSafeRedirects', () => {
       ok: false,
       headers: new Headers({ location: 'http://169.254.169.254/latest/meta-data/' }),
       body: { cancel: cancelSpy },
-    } as any);
+    } as Response);
 
     await expect(fetchWithSafeRedirects('http://apexflow.ai')).rejects.toThrow(/private|reserved/i);
     expect(cancelSpy).toHaveBeenCalled();
@@ -87,7 +87,7 @@ describe('fetchWithSafeRedirects', () => {
       ok: false,
       headers: new Headers({ location: 'http://apexflow.ai/insecure' }),
       body: { cancel: cancelSpy },
-    } as any);
+    } as Response);
 
     await expect(fetchWithSafeRedirects('https://apexflow.ai')).rejects.toThrow(/downgrade/i);
     expect(cancelSpy).toHaveBeenCalled();
@@ -99,7 +99,7 @@ describe('fetchWithSafeRedirects', () => {
       ok: false,
       headers: new Headers({ location: 'https://apexflow.ai/loop' }),
       body: { cancel: vi.fn().mockResolvedValue(undefined) },
-    } as any);
+    } as Response);
 
     await expect(fetchWithSafeRedirects('https://apexflow.ai', 3)).rejects.toThrow(/maximum redirect limit/i);
   });

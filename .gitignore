@@ -52,3 +52,6 @@ review_findings.json
 # Local environment files
 *.local
 
+# supabase cli cache
+/supabase/.temp/
+

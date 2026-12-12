@@ -146,12 +146,12 @@ export async function extractAgencyTaxonomy(url: string): Promise<TaxonomyExtrac
         negativeKeywords: matchedPreset.negativeKeywords,
       },
     };
-  } catch (err: any) {
+  } catch (err) {
     return {
       success: false,
       data: fallbackData,
       fallback: fallbackData,
-      error: err.message || 'Scrape failed',
+      error: err instanceof Error ? err.message : 'Scrape failed',
     };
   }
 }

@@ -10,7 +10,7 @@ import {
   generateWhatsAppUrl,
 } from '@/lib/outreach/deep-links';
 import { CallScriptDrawer } from '@/components/outreach/CallScriptDrawer';
-import { Mail, MessageSquare, Phone, RotateCcw, Check, ExternalLink } from 'lucide-react';
+import { Mail, MessageSquare, Phone, RotateCcw, Check } from 'lucide-react';
 
 interface OutreachCardProps {
   thread: OutreachThread;
@@ -101,7 +101,7 @@ export function OutreachCard({ thread, agencyName, serviceName, onRefresh }: Out
 
         {/* Post Quote Context */}
         <div className="p-3 rounded-lg bg-neutral-950/70 border border-neutral-800/60 text-xs text-neutral-300 italic">
-          "{thread.content.slice(0, 180)}..."
+          &ldquo;{thread.content.slice(0, 180)}...&rdquo;
         </div>
 
         {/* Action Cluster (1-Click Deep Links) */}

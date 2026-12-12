@@ -1,12 +1,18 @@
 import { describe, it, expect, vi } from 'vitest';
+import type { SupabaseClient } from '@supabase/supabase-js';
 
 // Mock at top level
 vi.mock('@/lib/supabase/server', () => ({
   createServerClient: vi.fn(),
+  createWorkspaceClient: vi.fn(),
+  hasSupabaseEnv: vi.fn(() => true),
+  getCurrentUser: vi.fn(),
+  getCurrentSession: vi.fn(),
+  resolveCurrentWorkspaceId: vi.fn(),
 }));
 
 import { approveThread, dismissThread } from '@/lib/actions/threads';
-import { createServerClient } from '@/lib/supabase/server';
+import { createWorkspaceClient } from '@/lib/supabase/server';
 
 describe('Threads Server Actions', () => {
   const mockGetUser = vi.fn().mockResolvedValue({
@@ -28,7 +34,7 @@ describe('Threads Server Actions', () => {
     error: null,
   });
 
-  const createMockSupabase = (overrides: any = {}) => ({
+  const createMockSupabase = (overrides: Partial<SupabaseClient> = {}) => ({
     from: vi.fn((table: string) => {
       if (table === 'profiles') {
         return {
@@ -67,7 +73,7 @@ describe('Threads Server Actions', () => {
       ...mockSupabase
     };
 
-    (createServerClient as any).mockResolvedValue(mockAuthClient);
+    (createWorkspaceClient as vi.Mock).mockResolvedValue(mockAuthClient);
 
     const res = await approveThread('thread-1', 'ws-123');
     expect(res.success).toBe(true);
@@ -84,7 +90,7 @@ describe('Threads Server Actions', () => {
       ...mockSupabase
     };
 
-    (createServerClient as any).mockResolvedValue(mockAuthClient);
+    (createWorkspaceClient as vi.Mock).mockResolvedValue(mockAuthClient);
 
     const res = await dismissThread('thread-1', 'ws-123', 'outdated');
     expect(res.success).toBe(true);

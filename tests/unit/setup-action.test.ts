@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { executeSetupTransaction } from '@/lib/actions/setup';
+import type { SupabaseClient } from '@supabase/supabase-js';
 
 describe('executeSetupTransaction', () => {
   it('inserts workspace, icp_profile, source weights, keyword weights and event', async () => {
@@ -11,7 +12,8 @@ describe('executeSetupTransaction', () => {
     const mockUpsert = vi.fn().mockResolvedValue({ error: null });
 
     const mockFrom = vi.fn((table: string) => {
-      const chain = {
+      void table;
+      return {
         select: mockSelect,
         insert: mockInsert,
         upsert: mockUpsert,
@@ -19,12 +21,11 @@ describe('executeSetupTransaction', () => {
         maybeSingle: mockMaybeSingle,
         single: mockSingle,
       };
-      return chain;
     });
 
     const mockSupabase = {
       from: mockFrom,
-    };
+    } as unknown as SupabaseClient;
 
     const payload = {
       agencyUrl: 'https://apexflow.ai',
@@ -36,7 +37,7 @@ describe('executeSetupTransaction', () => {
       negativeKeywords: ['job', 'hiring', 'internship'],
     };
 
-    const result = await executeSetupTransaction(mockSupabase as any, payload, 'user-456');
+    const result = await executeSetupTransaction(mockSupabase, payload, 'user-456');
     expect(result.success).toBe(true);
     expect(result.workspaceId).toBe('ws-123');
     expect(mockFrom).toHaveBeenCalledWith('workspaces');
@@ -62,7 +63,7 @@ describe('executeSetupTransaction', () => {
       return { upsert: vi.fn().mockResolvedValue({ error: null }) };
     });
 
-    const mockSupabase = { from: mockFrom };
+    const mockSupabase = { from: mockFrom } as unknown as SupabaseClient;
 
     const payload = {
       agencyUrl: 'https://apexflow.ai',
@@ -75,7 +76,7 @@ describe('executeSetupTransaction', () => {
     };
 
     // Unauthenticated user trying to claim existing domain
-    const result = await executeSetupTransaction(mockSupabase as any, payload, 'unauthenticated-lead');
+    const result = await executeSetupTransaction(mockSupabase, payload, 'unauthenticated-lead');
     expect(result.success).toBe(false);
     expect(result.error).toContain('already exists');
   });
@@ -101,7 +102,7 @@ describe('executeSetupTransaction', () => {
       return { upsert: mockUpsert };
     });
 
-    const mockSupabase = { from: mockFrom };
+    const mockSupabase = { from: mockFrom } as unknown as SupabaseClient;
 
     const payload = {
       agencyUrl: 'https://apexflow.ai',
@@ -114,7 +115,7 @@ describe('executeSetupTransaction', () => {
     };
 
     // Same authenticated user - should succeed
-    const result = await executeSetupTransaction(mockSupabase as any, payload, 'user-456');
+    const result = await executeSetupTransaction(mockSupabase, payload, 'user-456');
     expect(result.success).toBe(true);
     expect(result.workspaceId).toBe('ws-existing');
   });

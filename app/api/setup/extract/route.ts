@@ -9,7 +9,7 @@ export async function POST(req: Request) {
     }
     const result = await extractAgencyTaxonomy(url);
     return NextResponse.json(result);
-  } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+  } catch (err) {
+    return NextResponse.json({ success: false, error: err instanceof Error ? err.message : 'Extraction failed' }, { status: 500 });
   }
 }

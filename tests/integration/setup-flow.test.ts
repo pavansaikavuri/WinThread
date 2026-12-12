@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { extractAgencyTaxonomy } from '@/lib/scraper/extract';
 import { setupFormSchema } from '@/lib/validations/setup';
 import { executeSetupTransaction } from '@/lib/actions/setup';
+import type { SupabaseClient } from '@supabase/supabase-js';
 
 describe('Feature 01 Setup Flow Integration', () => {
   it('completes the full flow: URL extraction -> form validation -> DB seeding', async () => {
@@ -17,7 +18,7 @@ describe('Feature 01 Setup Flow Integration', () => {
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
       text: async () => mockHtml,
-    } as any);
+    } as Response);
 
     // 2. Call extractAgencyTaxonomy('https://apexflow.ai') and assert success === true
     const extractResult = await extractAgencyTaxonomy('https://apexflow.ai');
@@ -44,22 +45,25 @@ describe('Feature 01 Setup Flow Integration', () => {
     const mockSingle = vi.fn().mockResolvedValue({ data: { id: 'mock-ws-id' }, error: null });
     const mockUpsert = vi.fn().mockResolvedValue({ error: null });
 
-    const mockFrom = vi.fn((table: string) => ({
-      select: mockSelect,
-      insert: mockInsert,
-      upsert: mockUpsert,
-      eq: mockEq,
-      maybeSingle: mockMaybeSingle,
-      single: mockSingle,
-    }));
+    const mockFrom = vi.fn((table: string) => {
+      void table;
+      return {
+        select: mockSelect,
+        insert: mockInsert,
+        upsert: mockUpsert,
+        eq: mockEq,
+        maybeSingle: mockMaybeSingle,
+        single: mockSingle,
+      };
+    });
 
     const mockSupabase = {
       from: mockFrom,
-    };
+    } as unknown as SupabaseClient;
 
     // 5. Call executeSetupTransaction(mockSupabase, validatedData, 'test-user-id') and assert success === true and workspaceId === 'mock-ws-id'
     if (parseResult.success) {
-      const txResult = await executeSetupTransaction(mockSupabase as any, parseResult.data, 'test-user-id');
+      const txResult = await executeSetupTransaction(mockSupabase, parseResult.data, 'test-user-id');
       expect(txResult.success).toBe(true);
       expect(txResult.workspaceId).toBe('mock-ws-id');
 

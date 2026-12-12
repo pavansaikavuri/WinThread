@@ -11,9 +11,13 @@ vi.mock('@/lib/supabase/server', () => ({
   hasServiceRoleEnv: vi.fn(() => true),
   createServerClient: vi.fn(),
   createServiceRoleClient: vi.fn(),
+  createWorkspaceClient: vi.fn(),
+  getCurrentUser: vi.fn(),
+  getCurrentSession: vi.fn(),
+  resolveCurrentWorkspaceId: vi.fn(),
 }));
 
-import { createServerClient, hasSupabaseEnv } from '@/lib/supabase/server';
+import { createServerClient, hasSupabaseEnv, createWorkspaceClient } from '@/lib/supabase/server';
 
 const WS_ID = '11111111-1111-4111-8111-111111111111';
 
@@ -60,7 +64,7 @@ describe('Feature 05 Attribution Server Actions', () => {
       }),
     };
 
-    vi.mocked(createServerClient).mockResolvedValue(mockClient as never);
+    vi.mocked(createWorkspaceClient).mockResolvedValue(mockClient as never);
 
     const res = await recordAttributionOutcome({
       workspaceId: WS_ID,
@@ -103,7 +107,7 @@ describe('Feature 05 Attribution Server Actions', () => {
         return { insert: vi.fn().mockResolvedValue({ error: null }) };
       }),
     };
-    vi.mocked(createServerClient).mockResolvedValue(mockClient as never);
+    vi.mocked(createWorkspaceClient).mockResolvedValue(mockClient as never);
 
     const res = await recordAttributionOutcome({
       workspaceId: WS_ID,
@@ -154,7 +158,7 @@ describe('Feature 05 Attribution Server Actions', () => {
         return { insert: vi.fn().mockResolvedValue({ error: null }) };
       }),
     };
-    vi.mocked(createServerClient).mockResolvedValue(mockClient as never);
+    vi.mocked(createWorkspaceClient).mockResolvedValue(mockClient as never);
 
     const pinRes = await toggleWeightPin({
       workspaceId: WS_ID,

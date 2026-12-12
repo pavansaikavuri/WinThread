@@ -142,14 +142,16 @@ const INITIAL_ATTRIBUTION_SNAPSHOT: AttributionSnapshot = {
 
 export default function AttributionPage() {
   const [snapshot, setSnapshot] = useState<AttributionSnapshot>(INITIAL_ATTRIBUTION_SNAPSHOT);
+  const [isDemoMode, setIsDemoMode] = useState(true);
 
   useEffect(() => {
     let active = true;
     async function hydrate() {
       try {
-        const res = await getAttributionSnapshot('default-workspace');
+        const res = await getAttributionSnapshot('');
         if (active && res.success && res.snapshot) {
           setSnapshot(res.snapshot);
+          setIsDemoMode(false);
         }
       } catch {
         // Preview snapshot fallback preserved
@@ -186,7 +188,19 @@ export default function AttributionPage() {
           </p>
         </div>
 
-        <AttributionDashboard initialSnapshot={snapshot} />
+        {isDemoMode && (
+          <div className="p-4 bg-amber-950/30 border border-amber-800 rounded-lg text-amber-300 text-sm flex items-center justify-between">
+            <span>
+              Demo mode — data is not persisted.{' '}
+              <Link href="/login" className="underline">
+                Sign in
+              </Link>{' '}
+              to track live attribution.
+            </span>
+          </div>
+        )}
+
+        <AttributionDashboard key={snapshot.workspaceId} initialSnapshot={snapshot} />
       </div>
     </div>
   );

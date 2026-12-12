@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { SetupWizardForm } from '@/components/setup/SetupWizardForm';
 import { SetupFormData } from '@/lib/validations/setup';
 import { completeSetupWizard } from '@/lib/actions/setup';
+import { createBrowserSupabaseClient } from '@/lib/supabase/browser';
 
 export default function SetupPage() {
   const router = useRouter();
@@ -15,12 +16,20 @@ export default function SetupPage() {
     try {
       const result = await completeSetupWizard(data);
       if (result.success) {
+        try {
+          if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+            await createBrowserSupabaseClient().auth.refreshSession();
+          }
+        } catch {
+          // Safe fallback if browser session refresh runs in a mocked test env
+        }
         router.push('/threads');
+        router.refresh();
       } else {
         alert(result.error || 'Failed to complete setup');
       }
-    } catch (err: any) {
-      alert(err.message || 'Setup network error');
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Setup network error');
     } finally {
       setIsSubmitting(false);
     }

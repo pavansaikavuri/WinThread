@@ -28,9 +28,13 @@ vi.mock('@/lib/supabase/server', () => ({
   hasServiceRoleEnv: vi.fn(() => true),
   createServerClient: vi.fn(),
   createServiceRoleClient: vi.fn(),
+  createWorkspaceClient: vi.fn(),
+  getCurrentUser: vi.fn(),
+  getCurrentSession: vi.fn(),
+  resolveCurrentWorkspaceId: vi.fn(),
 }));
 
-import { createServerClient, createServiceRoleClient } from '@/lib/supabase/server';
+import { createServiceRoleClient, createWorkspaceClient } from '@/lib/supabase/server';
 
 const WS_ID = '11111111-1111-4111-8111-111111111111';
 const THREAD_ID = '33333333-3333-4333-8333-333333333333';
@@ -164,7 +168,7 @@ describe('Feature 04 End-to-End Find-to-Cash & Downsell Recovery Flow', () => {
       }),
     };
 
-    vi.mocked(createServerClient).mockResolvedValue(mockClient as never);
+    vi.mocked(createWorkspaceClient).mockResolvedValue(mockClient as never);
     vi.mocked(createServiceRoleClient).mockResolvedValue(mockClient as never);
 
     // Step 1: Generate 3-tier anchored quote

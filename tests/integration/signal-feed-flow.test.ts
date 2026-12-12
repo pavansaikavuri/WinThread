@@ -1,13 +1,19 @@
 import { describe, it, expect, vi } from 'vitest';
+import type { SupabaseClient } from '@supabase/supabase-js';
 
 // Mock at top level
 vi.mock('@/lib/supabase/server', () => ({
   createServerClient: vi.fn(),
+  createWorkspaceClient: vi.fn(),
+  hasSupabaseEnv: vi.fn(() => true),
+  getCurrentUser: vi.fn(),
+  getCurrentSession: vi.fn(),
+  resolveCurrentWorkspaceId: vi.fn(),
 }));
 
 import { calculateMDIE } from '@/lib/scoring/mdie';
 import { approveThread, dismissThread } from '@/lib/actions/threads';
-import { createServerClient } from '@/lib/supabase/server';
+import { createWorkspaceClient } from '@/lib/supabase/server';
 
 describe('Feature 02 Signal Feed End-to-End Pipeline', () => {
   it('completes the full loop: ingestion -> scoring -> approval -> dismissal weight adjustment', async () => {
@@ -81,14 +87,14 @@ describe('Feature 02 Signal Feed End-to-End Pipeline', () => {
           insert: vi.fn().mockResolvedValue({ error: null }),
         };
       }),
-    };
+    } as unknown as SupabaseClient;
 
     const mockAuthClient = {
       auth: { getUser: mockGetUser },
       ...mockSupabase
     };
 
-    (createServerClient as any).mockResolvedValue(mockAuthClient);
+    (createWorkspaceClient as vi.Mock).mockResolvedValue(mockAuthClient);
 
     const approveRes = await approveThread('t-100', 'ws-test');
     expect(approveRes.success).toBe(true);

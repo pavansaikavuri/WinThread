@@ -23,7 +23,7 @@ describe('Social Ingestion Adapters', () => {
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => mockHnResponse,
-    } as any);
+    } as Response);
 
     const signals = await fetchHackerNewsSignals('agency automate');
     expect(signals).toHaveLength(1);
@@ -46,7 +46,7 @@ describe('Social Ingestion Adapters', () => {
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => mockBskyResponse,
-    } as any);
+    } as Response);
 
     const signals = await fetchBlueskySignals('dev agency');
     expect(signals).toHaveLength(1);

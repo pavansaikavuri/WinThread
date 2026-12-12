@@ -10,6 +10,15 @@ export interface RawSignalPayload {
   published_at: string;
 }
 
+interface HackerNewsHit {
+  objectID?: string | number;
+  story_title?: string;
+  story_text?: string;
+  comment_text?: string;
+  author?: string;
+  created_at_i?: number;
+}
+
 function stripHtml(input: string): string {
   let previous = '';
   let current = input;
@@ -26,7 +35,7 @@ export async function fetchHackerNewsSignals(query: string, limit = 20): Promise
     const res = await fetch(url, { headers: { 'User-Agent': 'WinThread/1.0' } });
     if (!res.ok) return [];
     const data = await res.json();
-    return (data.hits || []).map((hit: any) => {
+    return (data.hits || []).map((hit: HackerNewsHit) => {
       const text = hit.comment_text || hit.story_text || hit.story_title || '';
       const rawId = String(hit.objectID || '');
       const external_id = rawId.startsWith('hn-') ? rawId : `hn-${rawId}`;

@@ -23,9 +23,17 @@ export const PIPELINE_STAGES = [
 
 interface AppShellNavProps {
   currentPath?: string;
+  authUserEmail?: string | null;
+  authLoading?: boolean;
+  onSignOut?: () => Promise<void> | void;
 }
 
-export function AppShellNav({ currentPath }: AppShellNavProps) {
+export function AppShellNav({
+  currentPath,
+  authUserEmail,
+  authLoading,
+  onSignOut,
+}: AppShellNavProps) {
   const hookPathname = usePathname() ?? '';
   const pathname = currentPath ?? hookPathname;
 
@@ -79,6 +87,42 @@ export function AppShellNav({ currentPath }: AppShellNavProps) {
             );
           })}
         </nav>
+
+        <div className="hidden md:flex items-center gap-2 shrink-0">
+          {authUserEmail ? (
+            <>
+              <span className="text-[11px] text-neutral-400 max-w-[140px] truncate">
+                {authUserEmail}
+              </span>
+              {onSignOut && (
+                <button
+                  type="button"
+                  onClick={() => void onSignOut()}
+                  className="text-xs px-2.5 py-1 rounded-lg border border-neutral-800 bg-neutral-900 text-neutral-300 hover:text-white hover:border-neutral-700 transition-colors"
+                >
+                  Sign out
+                </button>
+              )}
+            </>
+          ) : (
+            !authLoading && (
+              <>
+                <Link
+                  href="/login"
+                  className="text-xs px-2.5 py-1 rounded-lg border border-neutral-800 text-neutral-300 hover:text-white hover:bg-neutral-900 transition-colors"
+                >
+                  Sign in
+                </Link>
+                <Link
+                  href="/signup"
+                  className="text-xs px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium transition-colors"
+                >
+                  Get started
+                </Link>
+              </>
+            )
+          )}
+        </div>
       </div>
     </header>
   );

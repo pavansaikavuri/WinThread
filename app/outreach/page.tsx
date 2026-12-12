@@ -78,19 +78,24 @@ export default function OutreachPage() {
   const [threads, setThreads] = useState<OutreachThread[]>(INITIAL_APPROVED_THREADS);
   const [activeFilter, setActiveFilter] = useState<string>('all');
   const [contactedCount, setContactedCount] = useState<number>(1);
+  const [isDemoMode, setIsDemoMode] = useState(true);
 
   useEffect(() => {
+    const active = { current: true };
     async function loadQueue() {
       try {
-        const res = await getOutreachQueue('default-workspace');
-        if (res && res.success && res.threads && res.threads.length > 0) {
-          setThreads(res.threads);
+        const res = await getOutreachQueue('');
+        if (!active.current) return;
+        if (res && res.success) {
+          setThreads(res.threads || []);
+          setIsDemoMode(false);
         }
       } catch {
         // Graceful fallback to initial approved threads for preview/unauthenticated environments
       }
     }
     loadQueue();
+    return () => { active.current = false; };
   }, []);
 
   const handleRefresh = () => {
@@ -127,6 +132,18 @@ export default function OutreachPage() {
           <h1 className="text-2xl font-bold tracking-tight text-white">Outreach Queue &amp; Call Script Co-Pilot</h1>
           <p className="text-sm text-neutral-400 mt-1">1-click delivery with zero account ban risk. Review approved leads and execute outreach.</p>
         </div>
+
+        {isDemoMode && (
+          <div className="p-4 bg-amber-950/30 border border-amber-800 rounded-lg text-amber-300 text-sm flex items-center justify-between">
+            <span>
+              Demo mode — data is not persisted.{' '}
+              <Link href="/login" className="underline">
+                Sign in
+              </Link>{' '}
+              to save outreach activity.
+            </span>
+          </div>
+        )}
 
         {/* Toolbar with Activity Progress */}
         <OutreachToolbar

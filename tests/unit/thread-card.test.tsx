@@ -1,9 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { ThreadCard } from '@/components/threads/ThreadCard';
+import type { ThreadItem } from '@/components/threads/ThreadCard';
 
 describe('ThreadCard Component', () => {
-  const mockThread = {
+  const mockThread: ThreadItem = {
     id: 't-1',
     source_channel: 'hackernews',
     author: 'startup_sam',
@@ -18,7 +19,7 @@ describe('ThreadCard Component', () => {
   it('renders match score, source badge, author and action buttons', () => {
     render(
       <ThreadCard
-        thread={mockThread as any}
+        thread={mockThread}
         onApprove={vi.fn()}
         onDismiss={vi.fn()}
         onGenerateQuote={vi.fn()}

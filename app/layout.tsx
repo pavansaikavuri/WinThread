@@ -2,7 +2,8 @@ import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { Geist, Geist_Mono } from 'next/font/google';
 import './globals.css';
-import { AppShellNav } from '@/components/layout/AppShellNav';
+import { AuthProvider } from '@/components/providers/AuthProvider';
+import { AppShellNavWrapper } from '@/components/layout/AppShellNavWrapper';
 
 const geistSans = Geist({
   variable: '--font-geist-sans',
@@ -31,10 +32,12 @@ export default function RootLayout({
       className={`dark ${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-neutral-950 text-neutral-100">
-        <Suspense fallback={null}>
-          <AppShellNav />
-        </Suspense>
-        <main className="flex-1">{children}</main>
+        <AuthProvider>
+          <Suspense fallback={null}>
+            <AppShellNavWrapper />
+          </Suspense>
+          <main className="flex-1">{children}</main>
+        </AuthProvider>
       </body>
     </html>
   );

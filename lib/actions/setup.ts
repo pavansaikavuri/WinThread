@@ -2,7 +2,11 @@
 
 import { SetupFormData, setupFormSchema } from '@/lib/validations/setup';
 import { SupabaseClient } from '@supabase/supabase-js';
-import { createServerClient } from '@/lib/supabase/server';
+import {
+  createServerClient,
+  createServiceRoleClient,
+  hasServiceRoleEnv,
+} from '@/lib/supabase/server';
 
 export async function completeSetupWizard(data: SetupFormData) {
   const parsed = setupFormSchema.safeParse(data);
@@ -17,7 +21,24 @@ export async function completeSetupWizard(data: SetupFormData) {
     return { success: false, error: 'Authentication required to create workspace' };
   }
 
-  return executeSetupTransaction(supabase, parsed.data, user.id);
+  const useAdmin = hasServiceRoleEnv();
+  const dbClient = useAdmin ? await createServiceRoleClient() : supabase;
+  const result = await executeSetupTransaction(dbClient, parsed.data, user.id);
+
+  if (result.success && result.workspaceId && useAdmin) {
+    try {
+      await dbClient.auth.admin.updateUserById(user.id, {
+        app_metadata: {
+          ...(user.app_metadata || {}),
+          workspace_id: result.workspaceId,
+        },
+      });
+    } catch {
+      // Non-fatal: owner_id RLS fallback remains active even before token claim refresh
+    }
+  }
+
+  return result;
 }
 
 export async function executeSetupTransaction(

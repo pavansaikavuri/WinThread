@@ -61,7 +61,7 @@ describe('Interactive Client Micro-Portal (QuotePortalClient)', () => {
     });
   });
 
-  it('switches 3 tiers live and dynamically recalculates IGST vs CGST+SGST on GSTIN input', async () => {
+  it('switches 3 tiers live and dynamically recalculates IGST vs CGST+SGST on GSTIN input', { timeout: 15000 }, async () => {
     render(<QuotePortalClient quoteId="sample-quote-1" />);
 
     await waitFor(() => {

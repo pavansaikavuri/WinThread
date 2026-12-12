@@ -1,51 +1,52 @@
 'use server';
 
-import { SupabaseClient, createClient } from '@supabase/supabase-js';
+import { SupabaseClient } from '@supabase/supabase-js';
 import { fetchHackerNewsSignals } from '@/lib/scraper/hackernews';
 import { fetchBlueskySignals } from '@/lib/scraper/bluesky';
 import { calculateMDIE } from '@/lib/scoring/mdie';
-import { createServerClient, hasSupabaseEnv } from '@/lib/supabase/server';
+import { createWorkspaceClient, hasSupabaseEnv } from '@/lib/supabase/server';
 import { applyAttributionEventInternal } from '@/lib/attribution/server-engine';
 import { SupportedChannel } from '@/lib/constants/channels';
 
-async function getAuthenticatedClient(): Promise<{ supabase: SupabaseClient; userId: string } | { error: string }> {
-  const supabase = await createServerClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { error: 'Unauthorized' };
+async function resolveWorkspaceTarget(supabase: SupabaseClient, workspaceId?: string | null): Promise<string> {
+  const candidate = workspaceId?.trim() || '';
+  if (candidate && candidate !== 'default-workspace' && candidate !== 'mock-workspace-id') {
+    return candidate;
   }
+  if (typeof supabase.auth?.getUser !== 'function') return candidate;
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return candidate;
 
-  return { supabase, userId: user.id };
+  const metaWs = (user.app_metadata?.workspace_id as string | undefined)?.trim();
+  if (metaWs) return metaWs;
+
+  const { data: owned } = await supabase
+    .from('workspaces')
+    .select('id')
+    .eq('owner_id', user.id)
+    .limit(1)
+    .maybeSingle();
+
+  return (owned?.id as string | undefined) || candidate;
 }
 
-async function verifyWorkspaceAccess(supabase: SupabaseClient, userId: string, workspaceId: string): Promise<boolean> {
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('workspace_id')
-    .eq('id', userId)
-    .single();
-
-  if (!profile) return false;
-
+async function verifyWorkspaceAccess(supabase: SupabaseClient, workspaceId: string): Promise<boolean> {
+  if (!workspaceId) return false;
   const { data: workspace } = await supabase
     .from('workspaces')
-    .select('id, owner_id')
+    .select('id')
     .eq('id', workspaceId)
     .single();
 
-  if (!workspace) return false;
-
-  return workspace.owner_id === userId || profile.workspace_id === workspaceId;
+  return !!workspace;
 }
 
 export async function approveThread(threadId: string, workspaceId: string) {
-  const auth = await getAuthenticatedClient();
-  if ('error' in auth) return { success: false, error: auth.error };
+  const supabase = await createWorkspaceClient();
+  if (!supabase) return { success: false, error: 'Unauthorized' };
 
-  const { supabase, userId } = auth;
-
-  const hasAccess = await verifyWorkspaceAccess(supabase, userId, workspaceId);
+  const targetWorkspaceId = await resolveWorkspaceTarget(supabase, workspaceId);
+  const hasAccess = await verifyWorkspaceAccess(supabase, targetWorkspaceId);
   if (!hasAccess) {
     return { success: false, error: 'Access denied to this workspace' };
   }
@@ -55,7 +56,7 @@ export async function approveThread(threadId: string, workspaceId: string) {
       .from('threads')
       .select('id, match_score')
       .eq('id', threadId)
-      .eq('workspace_id', workspaceId)
+      .eq('workspace_id', targetWorkspaceId)
       .single();
 
     if (fetchErr || !thread) return { success: false, error: 'Thread not found' };
@@ -67,14 +68,14 @@ export async function approveThread(threadId: string, workspaceId: string) {
       .eq('id', threadId);
 
     await supabase.from('events').insert({
-      workspace_id: workspaceId,
+      workspace_id: targetWorkspaceId,
       event_type: 'thread_approved',
       payload_json: { thread_id: threadId },
     });
 
     return { success: true };
-  } catch (err: any) {
-    return { success: false, error: err.message };
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : 'Unknown error' };
   }
 }
 
@@ -83,12 +84,11 @@ export async function dismissThread(
   workspaceId: string,
   reason: 'wrong_person' | 'no_budget' | 'competitor' | 'outdated'
 ) {
-  const auth = await getAuthenticatedClient();
-  if ('error' in auth) return { success: false, error: auth.error };
+  const supabase = await createWorkspaceClient();
+  if (!supabase) return { success: false, error: 'Unauthorized' };
 
-  const { supabase, userId } = auth;
-
-  const hasAccess = await verifyWorkspaceAccess(supabase, userId, workspaceId);
+  const targetWorkspaceId = await resolveWorkspaceTarget(supabase, workspaceId);
+  const hasAccess = await verifyWorkspaceAccess(supabase, targetWorkspaceId);
   if (!hasAccess) {
     return { success: false, error: 'Access denied to this workspace' };
   }
@@ -96,9 +96,9 @@ export async function dismissThread(
   try {
     const { data: thread, error: fetchErr } = await supabase
       .from('threads')
-      .select('id')
+      .select('id, source_channel, matched_keywords')
       .eq('id', threadId)
-      .eq('workspace_id', workspaceId)
+      .eq('workspace_id', targetWorkspaceId)
       .single();
 
     if (fetchErr || !thread) return { success: false, error: 'Thread not found' };
@@ -110,20 +110,20 @@ export async function dismissThread(
     }).eq('id', threadId);
 
     if (reason === 'wrong_person' || reason === 'no_budget') {
-      const { data: icp } = await supabase.from('icp_profiles').select('buying_signals').eq('workspace_id', workspaceId).single();
-      const matchedKeywords: string[] = (thread as { matched_keywords?: string[] }).matched_keywords || icp?.buying_signals || [];
-      if (typeof supabase.rpc === 'function' && matchedKeywords.length > 0) {
+      const { data: icp } = await supabase.from('icp_profiles').select('buying_signals').eq('workspace_id', targetWorkspaceId).single();
+      const matchedKeywords: string[] = thread.matched_keywords || icp?.buying_signals || [];
+      if (matchedKeywords.length > 0) {
         await applyAttributionEventInternal(supabase, {
-          workspaceId,
+          workspaceId: targetWorkspaceId,
           eventType: 'signal.rejected',
           threadId,
-          channel: ((thread as { source_channel?: string }).source_channel as SupportedChannel) || null,
+          channel: thread.source_channel as SupportedChannel,
           keywords: matchedKeywords,
           lossCategory: 'lead_fit_failure',
         });
       } else if (icp?.buying_signals && reason === 'wrong_person') {
         const updates = icp.buying_signals.map((kw: string) => ({
-          workspace_id: workspaceId,
+          workspace_id: targetWorkspaceId,
           keyword: kw,
           weight: 0.90,
         }));
@@ -132,24 +132,23 @@ export async function dismissThread(
     }
 
     return { success: true };
-  } catch (err: any) {
-    return { success: false, error: err.message };
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : 'Unknown error' };
   }
 }
 
 export async function scanLiveSignals(workspaceId: string) {
-  const auth = await getAuthenticatedClient();
-  if ('error' in auth) return { success: false, newCount: 0, error: auth.error };
+  const supabase = await createWorkspaceClient();
+  if (!supabase) return { success: false, newCount: 0, error: 'Unauthorized' };
 
-  const { supabase, userId } = auth;
-
-  const hasAccess = await verifyWorkspaceAccess(supabase, userId, workspaceId);
+  const targetWorkspaceId = await resolveWorkspaceTarget(supabase, workspaceId);
+  const hasAccess = await verifyWorkspaceAccess(supabase, targetWorkspaceId);
   if (!hasAccess) {
     return { success: false, newCount: 0, error: 'Access denied to this workspace' };
   }
 
   try {
-    const { data: icp } = await supabase.from('icp_profiles').select('*').eq('workspace_id', workspaceId).single();
+    const { data: icp } = await supabase.from('icp_profiles').select('*').eq('workspace_id', targetWorkspaceId).single();
     if (!icp) return { success: false, newCount: 0, error: 'ICP not configured' };
 
     const queryTerm = icp.buying_signals?.[0] || icp.services?.[0] || 'agency';
@@ -186,7 +185,7 @@ export async function scanLiveSignals(workspaceId: string) {
 
       if (score.matchScore >= 60) {
         await supabase.from('threads').upsert({
-          workspace_id: workspaceId,
+          workspace_id: targetWorkspaceId,
           raw_signal_id: rawRecord?.id || null,
           source_channel: signal.source,
           external_id: signal.external_id,
@@ -205,39 +204,41 @@ export async function scanLiveSignals(workspaceId: string) {
     }
 
     return { success: true, newCount };
-  } catch (err: any) {
-    return { success: false, newCount: 0, error: err.message };
+  } catch (err) {
+    return { success: false, newCount: 0, error: err instanceof Error ? err.message : 'Unknown error' };
   }
 }
 
 export async function getRankedThreads(workspaceId: string) {
   if (!hasSupabaseEnv()) return { success: false, threads: [], error: 'Not configured' };
-  const auth = await getAuthenticatedClient();
-  if ('error' in auth) return { success: false, threads: [], error: auth.error };
+  const supabase = await createWorkspaceClient();
+  if (!supabase) return { success: false, threads: [], error: 'Unauthorized' };
 
-  const hasAccess = await verifyWorkspaceAccess(auth.supabase, auth.userId, workspaceId);
+  const targetWorkspaceId = await resolveWorkspaceTarget(supabase, workspaceId);
+  const hasAccess = await verifyWorkspaceAccess(supabase, targetWorkspaceId);
   if (!hasAccess) return { success: false, threads: [], error: 'Access denied' };
 
   try {
     const [{ data: threads }, { data: keywordWeights }] = await Promise.all([
-      auth.supabase
+      supabase
         .from('threads')
         .select('*')
-        .eq('workspace_id', workspaceId)
+        .eq('workspace_id', targetWorkspaceId)
         .in('stage', ['discovered', 'approved'])
         .order('match_score', { ascending: false }),
-      auth.supabase
+      supabase
         .from('keyword_weights')
         .select('keyword, weight')
-        .eq('workspace_id', workspaceId),
+        .eq('workspace_id', targetWorkspaceId),
     ]);
 
     return {
       success: true,
+      workspaceId: targetWorkspaceId,
       threads: threads || [],
       keywordWeights: keywordWeights || [],
     };
-  } catch (err: any) {
-    return { success: false, threads: [], error: err.message };
+  } catch (err) {
+    return { success: false, threads: [], error: err instanceof Error ? err.message : 'Unknown error' };
   }
 }
